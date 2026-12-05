@@ -1,0 +1,48 @@
+# Electronics Lab Inventory
+
+A responsive web application for cataloguing electronic components, tools, and materials and finding them on the shelf. At a desktop, search for a part and see exactly where to pick it up. At the shelf, scan a box with a phone to see what it contains and update the quantity.
+
+**Project status** — Planning. The milestones below define the proposed implementation and how to verify each release in the lab.
+
+## What a lookup should look like
+
+Suppose a schematic calls for a 10 kΩ resistor in an 0805 package. Searching for `10k 0805` should return a matching catalogue entry and a result like this:
+
+| Item                       | Available | Where to find it                                          |
+| -------------------------- | --------- | --------------------------------------------------------- |
+| 10 kΩ resistor · 1% · 0805 | 84 pieces | Main lab → rack R2 → shelf S3 → box B017 → compartment C4 |
+
+Selecting the result should highlight rack R2 on the room plan. Standing at the rack, you can read **B017 · SMD resistors** on the printed label. Scanning it should open the box contents. Select C4, record four pieces used, and the next search should show 80 pieces there.
+
+## Three delivery milestones
+
+### 1. Catalogue one shelf
+
+Deliver a desktop and mobile catalogue that can replace a handwritten stock list for one real shelf. Support adding, editing, and searching items, assigning them to a shelf and box, and recording quantities in the appropriate unit. Capture the fields that distinguish similar parts, such as value, tolerance, package, and manufacturer part number where available. Let one item occupy several boxes and one box contain several items.
+
+**Acceptance test** — Enter a 10 kΩ resistor in both 0603 and 0805 packages, a multimeter counted in pieces, and hookup wire measured in metres. Split the 0805 stock across two boxes. Reload on a phone and search for `10k 0805`. Both box IDs and their individual quantities should appear under the same item, and the 0603 variant should be excluded.
+
+### 2. Put the catalogue on the boxes
+
+Generate a printable monochrome label for each box with a QR code, a legible box ID, and a short description. Encode a stable box URL so moving the box or changing its contents preserves the printed label. A phone camera scan should open the box directly in the browser. From there, select an item to inspect its details, receive stock, or record usage. Keep manual box-ID lookup available for damaged labels.
+
+**Acceptance test** — Print a label at the intended physical size, attach it to a mixed box, and scan it with a phone on the lab network. Select a resistor, record four pieces used, and verify the new count from a desktop. Move the box to a second shelf in the app and scan the original label again. It should show the same box, its new shelf, and the updated count.
+
+### 3. Find stock from the room plan
+
+Add a room-plan editor. Choose a fixed room corner as the origin, define the axis directions, and place each rack at its measured x/y position in metres. Give shelves visible IDs matching the physical labels. A search result should highlight the rack and list the shelf, box, and optional compartment. When stock is split, show each location with its own quantity so the user can choose where to pick it up.
+
+**Acceptance test** — Give someone unfamiliar with the lab a part number and a phone. They should be able to search, select a location with stock, walk to the highlighted rack, identify the correct shelf and box, and confirm the part by scanning its label. Move the rack marker once and verify that every box on that rack resolves to the updated coordinates.
+
+## Suggested implementation
+
+React with TypeScript, FastAPI, and PostgreSQL fit the desktop and mobile workflows and can run together under Docker Compose. Start with a single API and database shared by both clients. Choose a persistent lab hostname reachable from phones before printing the first production labels.
+
+| Record            | What it owns                                                                                        |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| Item              | Catalogue identity, category, searchable name and aliases, technical specifications, and stock unit |
+| Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.              |
+| Box               | Permanent ID used in its URL and QR code, editable label description, and current shelf             |
+| Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                    |
+
+Keep the quantity on the stock entry so using parts from one box changes only that box. Calculate the catalogue total by summing entries for the same item. Apply each adjustment atomically in the database and reject withdrawals larger than the available quantity. Store rack coordinates once and derive each box's displayed location through its shelf. This keeps both search results and printed labels useful as the lab is rearranged.
