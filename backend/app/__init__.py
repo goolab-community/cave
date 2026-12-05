@@ -1,0 +1,1 @@
+"""Electronics lab inventory API."""

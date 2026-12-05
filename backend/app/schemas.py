@@ -1,0 +1,236 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+OptionalText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class Schema(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# Catalogue
+
+
+class CategoryIn(Schema):
+    name: Name
+
+
+class CategoryOut(Schema):
+    id: int
+    name: str
+
+
+class StockUnitIn(Schema):
+    code: ShortName
+    name: Name
+    continuous: bool = False
+
+
+class StockUnitOut(Schema):
+    id: int
+    code: str
+    name: str
+    continuous: bool
+
+
+class SpecificationIn(Schema):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    value: Name
+
+
+class SpecificationOut(Schema):
+    name: str
+    value: str
+
+
+class ItemIn(Schema):
+    name: Name
+    manufacturer_part_number: OptionalText | None = None
+    category_id: int | None = None
+    stock_unit_id: int
+    aliases: list[Name] = Field(default_factory=list)
+    specifications: list[SpecificationIn] = Field(default_factory=list)
+
+
+class ItemOut(Schema):
+    id: int
+    name: str
+    manufacturer_part_number: str | None
+    category: CategoryOut | None
+    stock_unit: StockUnitOut
+    archived: bool
+    aliases: list[str]
+    specifications: list[SpecificationOut]
+    total_quantity: Decimal
+    placement_count: int
+
+
+class ItemPage(Schema):
+    items: list[ItemOut]
+    total: int
+    limit: int
+    offset: int
+
+
+# Locations
+
+
+class RoomIn(Schema):
+    name: Name
+
+
+class RoomOut(Schema):
+    id: int
+    name: str
+
+
+class RackIn(Schema):
+    room_id: int
+    name: ShortName
+
+
+class RackUpdate(Schema):
+    name: ShortName
+
+
+class RackOut(Schema):
+    id: int
+    room_id: int
+    name: str
+
+
+class ShelfIn(Schema):
+    rack_id: int
+    name: ShortName
+
+
+class ShelfUpdate(Schema):
+    name: ShortName
+
+
+class ShelfOut(Schema):
+    id: int
+    rack_id: int
+    name: str
+
+
+class CompartmentIn(Schema):
+    name: ShortName
+
+
+class CompartmentOut(Schema):
+    id: int
+    name: str
+
+
+class BoxIn(Schema):
+    code: Annotated[str, StringConstraints(strip_whitespace=True, max_length=16)] | None = None
+    description: OptionalText = ""
+    shelf_id: int
+    mixed: bool = False
+
+
+class BoxUpdate(Schema):
+    """Box ID is permanent and therefore not updatable."""
+
+    description: OptionalText | None = None
+    shelf_id: int | None = None
+    mixed: bool | None = None
+
+
+class LocationPath(Schema):
+    room: RoomOut
+    rack: RackOut
+    shelf: ShelfOut
+
+
+class BoxOut(Schema):
+    id: int
+    code: str
+    description: str
+    mixed: bool
+    location: LocationPath
+    compartments: list[CompartmentOut]
+
+
+class BoxSummary(Schema):
+    id: int
+    code: str
+    description: str
+    mixed: bool
+    location: LocationPath
+
+
+class ShelfTree(ShelfOut):
+    boxes: list[BoxOut]
+
+
+class RackTree(RackOut):
+    shelves: list[ShelfTree]
+
+
+class RoomTree(RoomOut):
+    racks: list[RackTree]
+
+
+# Stock
+
+
+class StockEntryIn(Schema):
+    item_id: int
+    box_id: int
+    compartment_id: int | None = None
+    quantity: Decimal = Decimal(0)
+    note: OptionalText = ""
+
+
+class AdjustmentIn(Schema):
+    amount: Decimal
+    note: OptionalText = ""
+
+
+class AdjustmentOut(Schema):
+    id: int
+    amount: Decimal
+    resulting_quantity: Decimal
+    note: str
+    created_at: datetime
+
+
+class ItemBrief(Schema):
+    id: int
+    name: str
+    manufacturer_part_number: str | None
+    archived: bool
+    stock_unit: StockUnitOut
+    specifications: list[SpecificationOut]
+
+
+class StockEntryOut(Schema):
+    id: int
+    item: ItemBrief
+    box: BoxSummary
+    compartment: CompartmentOut | None
+    quantity: Decimal
+
+
+class BoxDetail(BoxOut):
+    contents: list[StockEntryOut]
+
+
+class ItemDetail(ItemOut):
+    placements: list[StockEntryOut]
+
+
+# Search
+
+
+class SearchResult(Schema):
+    item: ItemOut
+    available: bool
+    locations: list[StockEntryOut]

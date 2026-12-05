@@ -1,0 +1,289 @@
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+
+from fastapi.testclient import TestClient
+
+from backend.app.db import get_db
+from backend.app.main import app
+
+
+def test_health(client):
+    assert client.get("/api/v1/health").json() == {"status": "ok"}
+
+
+def test_milestone_1_acceptance(lab):
+    """README Milestone 1: variant-aware search over split stock."""
+    pieces = lab.unit("pcs", "Pieces")
+    metres = lab.unit("m", "Metres", continuous=True)
+    resistors = lab.post("/categories", {"name": "Resistors"})
+    shelf = lab.shelf()
+    box_a = lab.box(shelf["id"], description="SMD resistors", mixed=True)
+    box_b = lab.box(shelf["id"], description="0805 reserve")
+    box_c = lab.box(shelf["id"], description="Bench")
+
+    def resistor(package):
+        return lab.item(
+            f"10 kΩ resistor {package}",
+            pieces["id"],
+            category_id=resistors["id"],
+            specifications=[
+                {"name": "Value", "value": "10 kΩ"},
+                {"name": "Tolerance", "value": "1%"},
+                {"name": "Package", "value": package},
+            ],
+        )
+
+    r0805, r0603 = resistor("0805"), resistor("0603")
+    multimeter = lab.item("Digital multimeter", pieces["id"])
+    wire = lab.item("Hookup wire", metres["id"])
+
+    lab.place(r0805["id"], box_a["id"], 84)
+    lab.place(r0805["id"], box_b["id"], 500)
+    lab.place(r0603["id"], box_a["id"], 120)
+    lab.place(multimeter["id"], box_c["id"], 1)
+    lab.place(wire["id"], box_c["id"], "12.5")
+
+    for query in ("10k 0805", "10K 0805", "10 kΩ 0805", "10 kOhm 0805"):
+        results = lab.search(query)
+        assert [r["item"]["id"] for r in results] == [r0805["id"]], query
+        locations = {loc["box"]["code"]: loc["quantity"] for loc in results[0]["locations"]}
+        assert locations == {box_a["code"]: "84", box_b["code"]: "500"}
+        assert results[0]["item"]["total_quantity"] == "584"
+        assert results[0]["locations"][0]["box"]["location"]["rack"]["name"] == "R1"
+
+    assert lab.search("multimeter")[0]["item"]["stock_unit"]["code"] == "pcs"
+    assert lab.search("hookup")[0]["locations"][0]["quantity"] == "12.5"
+
+
+def test_receive_and_use_change_only_one_placement(lab):
+    unit = lab.unit()
+    shelf = lab.shelf()
+    item = lab.item("Widget", unit["id"])
+    first = lab.place(item["id"], lab.box(shelf["id"])["id"], 10)
+    second = lab.place(item["id"], lab.box(shelf["id"])["id"], 10)
+
+    assert lab.adjust(first["id"], -4)["quantity"] == "6"
+    assert lab.adjust(first["id"], 3)["quantity"] == "9"
+    assert lab.client.get(f"/api/v1/stock-entries/{second['id']}").json()["quantity"] == "10"
+    assert lab.client.get(f"/api/v1/items/{item['id']}").json()["total_quantity"] == "19"
+
+    history = lab.client.get(f"/api/v1/stock-entries/{first['id']}/adjustments").json()
+    assert [(h["amount"], h["resulting_quantity"]) for h in history] == [
+        ("3", "9"),
+        ("-4", "6"),
+        ("10", "10"),
+    ]
+
+
+def test_withdrawal_exceeding_stock_is_rejected(lab):
+    unit = lab.unit()
+    item = lab.item("Widget", unit["id"])
+    entry = lab.place(item["id"], lab.box(lab.shelf()["id"])["id"], 1)
+    lab.adjust(entry["id"], -2, status=409)
+    assert lab.client.get(f"/api/v1/stock-entries/{entry['id']}").json()["quantity"] == "1"
+    lab.adjust(entry["id"], 0, status=422)
+
+
+def test_concurrent_withdrawals_cannot_overdraw(lab, session_factory):
+    unit = lab.unit()
+    item = lab.item("Widget", unit["id"])
+    entry = lab.place(item["id"], lab.box(lab.shelf()["id"])["id"], 100)
+
+    def withdraw(_):
+        return lab.client.post(
+            f"/api/v1/stock-entries/{entry['id']}/adjustments", json={"amount": "-30"}
+        ).status_code
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        statuses = list(pool.map(withdraw, range(8)))
+
+    assert statuses.count(200) == 3
+    assert statuses.count(409) == 5
+    assert lab.client.get(f"/api/v1/stock-entries/{entry['id']}").json()["quantity"] == "10"
+
+
+def test_count_units_require_whole_numbers(lab):
+    pieces = lab.unit()
+    metres = lab.unit("m", "Metres", continuous=True)
+    box = lab.box(lab.shelf()["id"])
+    screw = lab.item("Screw", pieces["id"])
+    wire = lab.item("Wire", metres["id"])
+
+    lab.post(
+        "/stock-entries",
+        {"item_id": screw["id"], "box_id": box["id"], "quantity": "1.5"},
+        status=422,
+    )
+    entry = lab.place(wire["id"], box["id"], "1.25")
+    assert lab.adjust(entry["id"], "-0.75")["quantity"] == "0.5"
+    lab.post(
+        "/stock-entries",
+        {"item_id": screw["id"], "box_id": box["id"], "quantity": "-1"},
+        status=422,
+    )
+
+
+def test_zero_stock_and_unplaced_items_remain_searchable(lab):
+    unit = lab.unit()
+    box = lab.box(lab.shelf()["id"])
+    used_up = lab.item("Fuse 2A", unit["id"])
+    unplaced = lab.item("Fuse holder", unit["id"])
+    entry = lab.place(used_up["id"], box["id"], 2)
+    assert lab.adjust(entry["id"], -2)["quantity"] == "0"
+
+    results = {r["item"]["name"]: r for r in lab.search("fuse")}
+    assert results["Fuse 2A"]["available"] is False
+    assert results["Fuse 2A"]["locations"][0]["quantity"] == "0"
+    assert results["Fuse holder"]["available"] is False
+    assert results["Fuse holder"]["locations"] == []
+    assert unplaced["placement_count"] == 0
+
+
+def test_available_results_come_first(lab):
+    unit = lab.unit()
+    box = lab.box(lab.shelf()["id"])
+    lab.item("Apple fuse", unit["id"])
+    stocked = lab.item("Zebra fuse", unit["id"])
+    lab.place(stocked["id"], box["id"], 1)
+    assert [r["item"]["name"] for r in lab.search("fuse")] == ["Zebra fuse", "Apple fuse"]
+
+
+def test_duplicate_placement_is_rejected_but_compartments_are_independent(lab):
+    unit = lab.unit()
+    box = lab.box(lab.shelf()["id"])
+    item = lab.item("Widget", unit["id"])
+    c1 = lab.post(f"/boxes/{box['code']}/compartments", {"name": "c1"})
+    c2 = lab.post(f"/boxes/{box['code']}/compartments", {"name": "C2"})
+    assert c1["name"] == "C1"
+
+    lab.place(item["id"], box["id"], 1)
+    lab.post("/stock-entries", {"item_id": item["id"], "box_id": box["id"]}, status=409)
+    lab.place(item["id"], box["id"], 1, compartment_id=c1["id"])
+    lab.place(item["id"], box["id"], 1, compartment_id=c2["id"])
+    lab.post(
+        "/stock-entries",
+        {"item_id": item["id"], "box_id": box["id"], "compartment_id": c1["id"]},
+        status=409,
+    )
+
+    other_box = lab.box(box["location"]["shelf"]["id"])
+    lab.post(
+        "/stock-entries",
+        {"item_id": item["id"], "box_id": other_box["id"], "compartment_id": c1["id"]},
+        status=422,
+    )
+
+
+def test_box_ids_are_generated_unique_and_permanent(lab):
+    shelf = lab.shelf()
+    assert lab.box(shelf["id"])["code"] == "B001"
+    assert lab.box(shelf["id"], code="b017")["code"] == "B017"
+    assert lab.box(shelf["id"])["code"] == "B018"
+    lab.post("/boxes", {"shelf_id": shelf["id"], "code": "B017"}, status=409)
+    lab.post("/boxes", {"shelf_id": shelf["id"], "code": "bad id!"}, status=422)
+
+    rack = lab.post("/racks", {"room_id": shelf["rack_id"], "name": "R2"})
+    other_shelf = lab.post("/shelves", {"rack_id": rack["id"], "name": "S3"})
+    response = lab.client.patch(
+        "/api/v1/boxes/b017",
+        json={"shelf_id": other_shelf["id"], "description": "SMD resistors", "code": "X"},
+    )
+    assert response.status_code == 200
+    moved = response.json()
+    assert moved["code"] == "B017"
+    assert moved["location"]["shelf"]["name"] == "S3"
+    assert moved["location"]["rack"]["name"] == "R2"
+
+
+def test_items_are_editable_and_paginated(lab):
+    unit = lab.unit()
+    category = lab.post("/categories", {"name": "Passives"})
+    lab.post("/categories", {"name": "passives"}, status=409)
+    created = [lab.item(f"Part {n}", unit["id"]) for n in range(5)]
+
+    response = lab.client.put(
+        f"/api/v1/items/{created[0]['id']}",
+        json={
+            "name": "Part zero",
+            "stock_unit_id": unit["id"],
+            "category_id": category["id"],
+            "aliases": ["P0", "P0"],
+            "specifications": [{"name": "Package", "value": "0402"}],
+        },
+    )
+    assert response.status_code == 200
+    updated = response.json()
+    assert updated["aliases"] == ["P0"]
+    assert updated["category"]["name"] == "Passives"
+    assert lab.search("p0 0402")[0]["item"]["id"] == created[0]["id"]
+
+    page = lab.client.get("/api/v1/items", params={"limit": 2, "offset": 2}).json()
+    assert page["total"] == 5
+    assert len(page["items"]) == 2
+
+
+def test_stock_unit_cannot_change_after_placement(lab):
+    pieces = lab.unit()
+    metres = lab.unit("m", "Metres", continuous=True)
+    item = lab.item("Wire", pieces["id"])
+    lab.place(item["id"], lab.box(lab.shelf()["id"])["id"], 0)
+    response = lab.client.put(
+        f"/api/v1/items/{item['id']}", json={"name": "Wire", "stock_unit_id": metres["id"]}
+    )
+    assert response.status_code == 409
+
+
+def test_archive_instead_of_delete_when_stock_history_exists(lab):
+    unit = lab.unit()
+    box = lab.box(lab.shelf()["id"])
+    stocked = lab.item("Old part", unit["id"])
+    lab.place(stocked["id"], box["id"], 3)
+    never_stocked = lab.item("Typo part", unit["id"])
+
+    assert lab.client.delete(f"/api/v1/items/{stocked['id']}").status_code == 409
+    assert lab.client.delete(f"/api/v1/items/{never_stocked['id']}").status_code == 204
+
+    lab.post(f"/items/{stocked['id']}/archive", {}, status=200)
+    assert lab.search("old part") == []
+    assert lab.client.get("/api/v1/items").json()["total"] == 0
+    assert lab.client.get("/api/v1/items", params={"include_archived": True}).json()["total"] == 1
+    lab.post("/stock-entries", {"item_id": stocked["id"], "box_id": box["id"]}, status=409)
+
+    box_contents = lab.client.get(f"/api/v1/boxes/{box['code']}").json()["contents"]
+    assert box_contents[0]["item"]["archived"] is True
+
+    lab.post(f"/items/{stocked['id']}/restore", {}, status=200)
+    assert len(lab.search("old part")) == 1
+
+
+def test_location_tree(lab):
+    shelf = lab.shelf()
+    lab.box(shelf["id"], description="Fuses")
+    tree = lab.client.get("/api/v1/locations").json()
+    assert tree[0]["name"] == "Main lab"
+    assert tree[0]["racks"][0]["shelves"][0]["boxes"][0]["description"] == "Fuses"
+    lab.post("/rooms", {"name": "Main lab"}, status=409)
+    response = lab.client.patch(f"/api/v1/rooms/{tree[0]['id']}", json={"name": "Lab 1"})
+    assert response.json()["name"] == "Lab 1"
+
+
+def test_seed_data_satisfies_acceptance_search(session_factory, monkeypatch):
+    from backend import seed
+
+    monkeypatch.setattr(seed, "SessionLocal", session_factory)
+    seed.seed()
+    seed.seed()  # idempotent
+
+    def override_db():
+        with session_factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            results = client.get("/api/v1/search", params={"q": "10k 0805"}).json()
+    finally:
+        app.dependency_overrides.clear()
+    assert len(results) == 1
+    assert sorted(loc["box"]["code"] for loc in results[0]["locations"]) == ["B001", "B002"]
+    assert Decimal(results[0]["item"]["total_quantity"]) == 584

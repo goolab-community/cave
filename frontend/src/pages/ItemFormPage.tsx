@@ -1,0 +1,323 @@
+import { type FormEvent, useEffect, useState } from "react";
+
+import {
+  api,
+  type Category,
+  type Item,
+  type ItemDetail,
+  type ItemInput,
+  type Specification,
+  type StockUnit,
+  useApi,
+} from "../api";
+import { Status, useAction } from "../components";
+import { navigate } from "../router";
+
+const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
+
+export function ItemFormPage({ id }: { id?: string }) {
+  const existing = useApi<ItemDetail>(id ? `/items/${id}` : null);
+  const categories = useApi<Category[]>("/categories");
+  const units = useApi<StockUnit[]>("/stock-units");
+
+  if (id && !existing.data) return <Status loading={existing.loading} error={existing.error} />;
+  return (
+    <Status loading={categories.loading || units.loading} error={categories.error ?? units.error}>
+      {categories.data && units.data && (
+        <ItemForm
+          item={existing.data}
+          categories={categories.data}
+          units={units.data}
+          onCategoryAdded={categories.reload}
+          onUnitAdded={units.reload}
+        />
+      )}
+    </Status>
+  );
+}
+
+function ItemForm({
+  item,
+  categories,
+  units,
+  onCategoryAdded,
+  onUnitAdded,
+}: {
+  item?: ItemDetail;
+  categories: Category[];
+  units: StockUnit[];
+  onCategoryAdded: () => void;
+  onUnitAdded: () => void;
+}) {
+  const [name, setName] = useState(item?.name ?? "");
+  const [mpn, setMpn] = useState(item?.manufacturer_part_number ?? "");
+  const [categoryId, setCategoryId] = useState(item?.category ? String(item.category.id) : "");
+  const defaultUnit = units.find((unit) => !unit.continuous) ?? units[0];
+  const [unitId, setUnitId] = useState(String(item?.stock_unit.id ?? defaultUnit?.id ?? ""));
+  const [aliases, setAliases] = useState((item?.aliases ?? []).join("\n"));
+  const [specs, setSpecs] = useState<Specification[]>(
+    item?.specifications.length
+      ? item.specifications
+      : SUGGESTED_SPECS.map((spec) => ({ name: spec, value: "" })),
+  );
+  const [newCategory, setNewCategory] = useState("");
+  const action = useAction();
+  const unitLocked = (item?.placement_count ?? 0) > 0;
+
+  useEffect(() => {
+    if (!unitId && defaultUnit) setUnitId(String(defaultUnit.id));
+  }, [defaultUnit, unitId]);
+
+  function updateSpec(index: number, patch: Partial<Specification>) {
+    setSpecs(specs.map((spec, i) => (i === index ? { ...spec, ...patch } : spec)));
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const payload: ItemInput = {
+      name: name.trim(),
+      manufacturer_part_number: mpn.trim() || null,
+      category_id: categoryId ? Number(categoryId) : null,
+      stock_unit_id: Number(unitId),
+      aliases: aliases
+        .split(/[\n,]/)
+        .map((alias) => alias.trim())
+        .filter(Boolean),
+      specifications: specs
+        .map((spec) => ({ name: spec.name.trim(), value: spec.value.trim() }))
+        .filter((spec) => spec.name && spec.value),
+    };
+    void action.run(async () => {
+      const saved = item
+        ? await api.put<Item>(`/items/${item.id}`, payload)
+        : await api.post<Item>("/items", payload);
+      navigate(`/items/${saved.id}`, { replace: true });
+    });
+  }
+
+  async function addCategory() {
+    const created = await api.post<Category>("/categories", { name: newCategory.trim() });
+    setNewCategory("");
+    setCategoryId(String(created.id));
+    onCategoryAdded();
+  }
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      <h1>{item ? `Edit ${item.name}` : "New Item"}</h1>
+
+      <section className="card form">
+        <label>
+          Name
+          <input
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="10 kΩ resistor 0805"
+          />
+        </label>
+        <label>
+          Category
+          <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+            <option value="">Uncategorised</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="inline-form">
+          <input
+            aria-label="New category name"
+            placeholder="Add a category"
+            value={newCategory}
+            onChange={(event) => setNewCategory(event.target.value)}
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!newCategory.trim() || action.pending}
+            onClick={() => void action.run(addCategory)}
+          >
+            Add
+          </button>
+        </div>
+        <label>
+          Stock unit
+          <select
+            required
+            value={unitId}
+            disabled={unitLocked}
+            onChange={(event) => setUnitId(event.target.value)}
+          >
+            {units.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.name} ({unit.code}){unit.continuous ? " — decimal" : ""}
+              </option>
+            ))}
+          </select>
+          {unitLocked && (
+            <span className="muted small">Fixed once the Item has been placed in a Box.</span>
+          )}
+        </label>
+        <NewUnit
+          onAdded={(unit) => {
+            setUnitId(String(unit.id));
+            onUnitAdded();
+          }}
+        />
+        <label>
+          Manufacturer part number <span className="muted">(optional)</span>
+          <input
+            value={mpn}
+            onChange={(event) => setMpn(event.target.value)}
+            autoCapitalize="characters"
+            spellCheck={false}
+          />
+        </label>
+      </section>
+
+      <section className="card form">
+        <h2>Specifications</h2>
+        <p className="muted small">
+          Fields that tell similar Items apart. A <strong>Package</strong> specification makes
+          searches such as <code>10k 0805</code> exclude other packages.
+        </p>
+        {specs.map((spec, index) => (
+          <div className="spec-row" key={index}>
+            <input
+              aria-label="Specification name"
+              placeholder="Name"
+              value={spec.name}
+              onChange={(event) => updateSpec(index, { name: event.target.value })}
+            />
+            <input
+              aria-label={`${spec.name || "Specification"} value`}
+              placeholder="Value"
+              value={spec.value}
+              onChange={(event) => updateSpec(index, { value: event.target.value })}
+            />
+            <button
+              type="button"
+              className="link"
+              aria-label={`Remove ${spec.name || "specification"}`}
+              onClick={() => setSpecs(specs.filter((_, i) => i !== index))}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <div>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setSpecs([...specs, { name: "", value: "" }])}
+          >
+            Add specification
+          </button>
+        </div>
+      </section>
+
+      <section className="card form">
+        <label>
+          Aliases <span className="muted">(one per line)</span>
+          <textarea
+            rows={3}
+            value={aliases}
+            onChange={(event) => setAliases(event.target.value)}
+            placeholder={"10k 0805\npull-up resistor"}
+          />
+        </label>
+      </section>
+
+      {action.error && (
+        <p className="notice notice--error" role="alert">
+          {action.error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="submit" disabled={action.pending || !unitId}>
+          {item ? "Save changes" : "Create Item"}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => navigate(item ? `/items/${item.id}` : "/items")}
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function NewUnit({ onAdded }: { onAdded: (unit: StockUnit) => void }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [continuous, setContinuous] = useState(false);
+  const action = useAction();
+
+  if (!open)
+    return (
+      <div>
+        <button type="button" className="link" onClick={() => setOpen(true)}>
+          Add a stock unit
+        </button>
+      </div>
+    );
+
+  return (
+    <fieldset className="subform">
+      <legend>New stock unit</legend>
+      <div className="inline-form">
+        <input
+          aria-label="Unit code"
+          placeholder="Code, e.g. g"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+        />
+        <input
+          aria-label="Unit name"
+          placeholder="Name, e.g. Grams"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </div>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={continuous}
+          onChange={(event) => setContinuous(event.target.checked)}
+        />
+        Measured in decimals (metres, grams) rather than counted
+      </label>
+      {action.error && <p className="notice notice--error">{action.error}</p>}
+      <div className="actions">
+        <button
+          type="button"
+          className="secondary"
+          disabled={!code.trim() || !name.trim() || action.pending}
+          onClick={() =>
+            void action.run(async () => {
+              onAdded(
+                await api.post<StockUnit>("/stock-units", {
+                  code: code.trim(),
+                  name: name.trim(),
+                  continuous,
+                }),
+              );
+              setOpen(false);
+            })
+          }
+        >
+          Add unit
+        </button>
+        <button type="button" className="link" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </div>
+    </fieldset>
+  );
+}

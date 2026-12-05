@@ -1,0 +1,229 @@
+import re
+from collections.abc import Iterable
+from decimal import Decimal
+
+from fastapi import HTTPException
+from sqlalchemy import func, select, type_coerce, update
+from sqlalchemy.orm import Session, selectinload
+
+from .db import QUANTITY_DECIMAL_PLACES, Quantity, canonical_decimal
+from .models import (
+    Box,
+    Compartment,
+    Item,
+    Rack,
+    Shelf,
+    StockAdjustment,
+    StockEntry,
+    StockUnit,
+)
+from .schemas import (
+    BoxSummary,
+    CategoryOut,
+    CompartmentOut,
+    ItemBrief,
+    ItemOut,
+    LocationPath,
+    RackOut,
+    RoomOut,
+    ShelfOut,
+    SpecificationOut,
+    StockEntryOut,
+    StockUnitOut,
+)
+
+MAX_QUANTITY = Decimal("1e12")
+BOX_CODE_RE = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,15}$")
+
+
+def not_found(what: str) -> HTTPException:
+    return HTTPException(404, f"{what} not found")
+
+
+def conflict(detail: str) -> HTTPException:
+    return HTTPException(409, detail)
+
+
+def invalid(detail: str) -> HTTPException:
+    return HTTPException(422, detail)
+
+
+# Quantities
+
+
+def validate_quantity(value: Decimal, unit: StockUnit, *, signed: bool = False) -> Decimal:
+    if not value.is_finite():
+        raise invalid("Quantity must be a finite number")
+    if not signed and value < 0:
+        raise invalid("Quantity cannot be negative")
+    if abs(value) >= MAX_QUANTITY:
+        raise invalid("Quantity is too large")
+    if not unit.continuous and value != value.to_integral_value():
+        raise invalid(f"{unit.name} are counted in whole numbers")
+    if -canonical_decimal(value).as_tuple().exponent > QUANTITY_DECIMAL_PLACES:
+        raise invalid(f"Quantity allows at most {QUANTITY_DECIMAL_PLACES} decimal places")
+    return canonical_decimal(value)
+
+
+def adjust_stock(db: Session, entry: StockEntry, amount: Decimal, note: str) -> StockAdjustment:
+    """Apply a signed adjustment atomically and record it.
+
+    The conditional UPDATE checks and changes the quantity in one statement, so
+    concurrent withdrawals cannot take a Stock Entry below zero.
+    """
+    amount = validate_quantity(amount, entry.item.stock_unit, signed=True)
+    if amount == 0:
+        raise invalid("Adjustment amount cannot be zero")
+    resulting = db.scalar(
+        update(StockEntry)
+        .where(StockEntry.id == entry.id, StockEntry.quantity + amount >= 0)
+        .values(quantity=StockEntry.quantity + amount)
+        .returning(StockEntry.quantity)
+        .execution_options(synchronize_session=False)
+    )
+    if resulting is None:
+        db.rollback()
+        raise conflict("Insufficient stock for this withdrawal")
+    adjustment = StockAdjustment(
+        stock_entry_id=entry.id, amount=amount, resulting_quantity=resulting, note=note
+    )
+    db.add(adjustment)
+    db.commit()
+    db.refresh(entry)
+    return adjustment
+
+
+def item_totals(db: Session, item_ids: Iterable[int]) -> dict[int, tuple[Decimal, int]]:
+    ids = list(item_ids)
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(
+            StockEntry.item_id,
+            type_coerce(func.sum(StockEntry.quantity), Quantity),
+            func.count(StockEntry.id),
+        )
+        .where(StockEntry.item_id.in_(ids))
+        .group_by(StockEntry.item_id)
+    )
+    return {item_id: (total, count) for item_id, total, count in rows}
+
+
+# Box IDs
+
+
+def next_box_code(db: Session) -> str:
+    codes = db.scalars(select(Box.code).where(Box.code.like("B%")))
+    numbers = [int(c[1:]) for c in codes if c[1:].isdigit()]
+    return f"B{(max(numbers, default=0) + 1):03d}"
+
+
+def normalize_box_code(code: str) -> str:
+    code = code.strip().upper()
+    if not BOX_CODE_RE.match(code):
+        raise invalid("Box ID must be 1–16 letters, digits, or hyphens")
+    return code
+
+
+# Loading
+
+
+def load_box(db: Session, code: str) -> Box:
+    box = db.scalar(
+        select(Box)
+        .where(Box.code == code.strip().upper())
+        .options(
+            selectinload(Box.shelf).selectinload(Shelf.rack).selectinload(Rack.room),
+            selectinload(Box.compartments),
+        )
+    )
+    if not box:
+        raise not_found("Box")
+    return box
+
+
+def entry_query():
+    return select(StockEntry).options(
+        selectinload(StockEntry.item).selectinload(Item.stock_unit),
+        selectinload(StockEntry.item).selectinload(Item.specifications),
+        selectinload(StockEntry.box)
+        .selectinload(Box.shelf)
+        .selectinload(Shelf.rack)
+        .selectinload(Rack.room),
+        selectinload(StockEntry.compartment),
+    )
+
+
+def item_query():
+    return select(Item).options(
+        selectinload(Item.category),
+        selectinload(Item.stock_unit),
+        selectinload(Item.aliases),
+        selectinload(Item.specifications),
+    )
+
+
+# Serializers
+
+
+def location_path(box: Box) -> LocationPath:
+    shelf = box.shelf
+    rack = shelf.rack
+    return LocationPath(
+        room=RoomOut.model_validate(rack.room),
+        rack=RackOut.model_validate(rack),
+        shelf=ShelfOut.model_validate(shelf),
+    )
+
+
+def box_summary(box: Box) -> BoxSummary:
+    return BoxSummary(
+        id=box.id,
+        code=box.code,
+        description=box.description,
+        mixed=box.mixed,
+        location=location_path(box),
+    )
+
+
+def entry_out(entry: StockEntry) -> StockEntryOut:
+    item = entry.item
+    return StockEntryOut(
+        id=entry.id,
+        item=ItemBrief(
+            id=item.id,
+            name=item.name,
+            manufacturer_part_number=item.manufacturer_part_number,
+            archived=item.archived,
+            stock_unit=StockUnitOut.model_validate(item.stock_unit),
+            specifications=[SpecificationOut.model_validate(s) for s in item.specifications],
+        ),
+        box=box_summary(entry.box),
+        compartment=CompartmentOut.model_validate(entry.compartment) if entry.compartment else None,
+        quantity=entry.quantity,
+    )
+
+
+def item_out(item: Item, totals: tuple[Decimal, int] | None) -> ItemOut:
+    total, count = totals or (Decimal(0), 0)
+    return ItemOut(
+        id=item.id,
+        name=item.name,
+        manufacturer_part_number=item.manufacturer_part_number,
+        category=CategoryOut.model_validate(item.category) if item.category else None,
+        stock_unit=StockUnitOut.model_validate(item.stock_unit),
+        archived=item.archived,
+        aliases=[a.name for a in item.aliases],
+        specifications=[SpecificationOut.model_validate(s) for s in item.specifications],
+        total_quantity=total,
+        placement_count=count,
+    )
+
+
+def get_compartment(db: Session, box: Box, compartment_id: int | None) -> Compartment | None:
+    if compartment_id is None:
+        return None
+    compartment = db.get(Compartment, compartment_id)
+    if not compartment or compartment.box_id != box.id:
+        raise invalid("Compartment does not belong to the selected Box")
+    return compartment

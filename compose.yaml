@@ -1,0 +1,31 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir backend
+    environment:
+      DATABASE_URL: sqlite:///./data/cave.db
+    volumes:
+      # The SQLite database lives on the host at ./data/cave.db (see docs/adr/0001).
+      - ./data:/app/data
+      - ./backend:/app/backend
+      - ./alembic:/app/alembic
+      - ./alembic.ini:/app/alembic.ini
+      - ./pyproject.toml:/app/pyproject.toml
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./frontend
+    environment:
+      API_PROXY_TARGET: http://api:8000
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      # Phones on the lab network open http://<this-host>:5173
+      - "5173:5173"
+    depends_on:
+      - api

@@ -1,0 +1,214 @@
+from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import exists, func, select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..models import Alias, Category, Item, Specification, StockEntry, StockUnit
+from ..schemas import (
+    CategoryIn,
+    CategoryOut,
+    ItemDetail,
+    ItemIn,
+    ItemOut,
+    ItemPage,
+    StockUnitIn,
+    StockUnitOut,
+)
+from ..services import (
+    conflict,
+    entry_out,
+    entry_query,
+    invalid,
+    item_out,
+    item_query,
+    item_totals,
+    not_found,
+)
+
+router = APIRouter()
+
+
+# Categories
+
+
+def _category_name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
+    query = select(Category.id).where(func.lower(Category.name) == name.lower())
+    if exclude_id is not None:
+        query = query.where(Category.id != exclude_id)
+    return db.scalar(query) is not None
+
+
+@router.get("/categories", response_model=list[CategoryOut])
+def list_categories(db: Session = Depends(get_db)):
+    return db.scalars(select(Category).order_by(Category.name)).all()
+
+
+@router.post("/categories", response_model=CategoryOut, status_code=201)
+def create_category(payload: CategoryIn, db: Session = Depends(get_db)):
+    if _category_name_taken(db, payload.name):
+        raise conflict("Category already exists")
+    category = Category(name=payload.name)
+    db.add(category)
+    db.commit()
+    return category
+
+
+@router.patch("/categories/{category_id}", response_model=CategoryOut)
+def rename_category(category_id: int, payload: CategoryIn, db: Session = Depends(get_db)):
+    category = db.get(Category, category_id)
+    if not category:
+        raise not_found("Category")
+    if _category_name_taken(db, payload.name, exclude_id=category_id):
+        raise conflict("Category already exists")
+    category.name = payload.name
+    db.commit()
+    return category
+
+
+# Stock units
+
+
+@router.get("/stock-units", response_model=list[StockUnitOut])
+def list_stock_units(db: Session = Depends(get_db)):
+    return db.scalars(select(StockUnit).order_by(StockUnit.name)).all()
+
+
+@router.post("/stock-units", response_model=StockUnitOut, status_code=201)
+def create_stock_unit(payload: StockUnitIn, db: Session = Depends(get_db)):
+    code = payload.code.lower()
+    if db.scalar(select(StockUnit.id).where(StockUnit.code == code)):
+        raise conflict("Stock unit already exists")
+    unit = StockUnit(code=code, name=payload.name, continuous=payload.continuous)
+    db.add(unit)
+    db.commit()
+    return unit
+
+
+# Items
+
+
+def _apply_item(db: Session, item: Item, payload: ItemIn) -> None:
+    if payload.category_id is not None and not db.get(Category, payload.category_id):
+        raise invalid("Category does not exist")
+    if not db.get(StockUnit, payload.stock_unit_id):
+        raise invalid("Stock unit does not exist")
+    if item.id is not None and payload.stock_unit_id != item.stock_unit_id:
+        has_stock = db.scalar(select(exists().where(StockEntry.item_id == item.id)))
+        if has_stock:
+            raise conflict("Stock unit cannot change once the Item has Stock Entries")
+
+    aliases = list(dict.fromkeys(payload.aliases))
+    spec_names = [s.name.lower() for s in payload.specifications]
+    if len(spec_names) != len(set(spec_names)):
+        raise invalid("Specification names must be unique")
+
+    item.name = payload.name
+    item.manufacturer_part_number = payload.manufacturer_part_number or None
+    item.category_id = payload.category_id
+    item.stock_unit_id = payload.stock_unit_id
+    # Replace aliases and specifications; flush deletions first so the unique
+    # constraints do not see old and new rows together.
+    item.aliases.clear()
+    item.specifications.clear()
+    db.flush()
+    item.aliases.extend(Alias(name=a) for a in aliases)
+    item.specifications.extend(
+        Specification(name=s.name, value=s.value) for s in payload.specifications
+    )
+
+
+def _item_out(db: Session, item: Item) -> ItemOut:
+    return item_out(item, item_totals(db, [item.id]).get(item.id))
+
+
+def _load_item(db: Session, item_id: int) -> Item:
+    item = db.scalar(item_query().where(Item.id == item_id))
+    if not item:
+        raise not_found("Item")
+    return item
+
+
+@router.get("/items", response_model=ItemPage)
+def list_items(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    category_id: int | None = None,
+    include_archived: bool = False,
+    db: Session = Depends(get_db),
+):
+    filters = []
+    if not include_archived:
+        filters.append(Item.archived.is_(False))
+    if category_id is not None:
+        filters.append(Item.category_id == category_id)
+    total = db.scalar(select(func.count(Item.id)).where(*filters))
+    items = db.scalars(
+        item_query()
+        .where(*filters)
+        .order_by(func.lower(Item.name), Item.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    totals = item_totals(db, (i.id for i in items))
+    return ItemPage(
+        items=[item_out(i, totals.get(i.id)) for i in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.post("/items", response_model=ItemOut, status_code=201)
+def create_item(payload: ItemIn, db: Session = Depends(get_db)):
+    item = Item(archived=False)
+    db.add(item)
+    _apply_item(db, item, payload)
+    db.commit()
+    return _item_out(db, _load_item(db, item.id))
+
+
+@router.get("/items/{item_id}", response_model=ItemDetail)
+def get_item(item_id: int, db: Session = Depends(get_db)):
+    item = _load_item(db, item_id)
+    entries = db.scalars(
+        entry_query().where(StockEntry.item_id == item_id).order_by(StockEntry.id)
+    ).all()
+    return ItemDetail(
+        **_item_out(db, item).model_dump(), placements=[entry_out(e) for e in entries]
+    )
+
+
+@router.put("/items/{item_id}", response_model=ItemOut)
+def update_item(item_id: int, payload: ItemIn, db: Session = Depends(get_db)):
+    item = _load_item(db, item_id)
+    _apply_item(db, item, payload)
+    db.commit()
+    db.expire(item)  # reload the category relationship changed via category_id
+    return _item_out(db, _load_item(db, item_id))
+
+
+@router.post("/items/{item_id}/archive", response_model=ItemOut)
+def archive_item(item_id: int, db: Session = Depends(get_db)):
+    item = _load_item(db, item_id)
+    item.archived = True
+    db.commit()
+    return _item_out(db, item)
+
+
+@router.post("/items/{item_id}/restore", response_model=ItemOut)
+def restore_item(item_id: int, db: Session = Depends(get_db)):
+    item = _load_item(db, item_id)
+    item.archived = False
+    db.commit()
+    return _item_out(db, item)
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def delete_item(item_id: int, db: Session = Depends(get_db)):
+    """Delete an Item that never had stock; otherwise it must be archived."""
+    item = _load_item(db, item_id)
+    if db.scalar(select(exists().where(StockEntry.item_id == item_id))):
+        raise conflict("Item has stock history; archive it instead")
+    db.delete(item)
+    db.commit()
+    return Response(status_code=204)

@@ -1,0 +1,177 @@
+import { type FormEvent, useEffect, useState } from "react";
+
+import { api, type BoxDetail, type RoomTree, type StockEntry, useApi } from "../api";
+import { AddByName, AdjustStock, Status, useAction } from "../components";
+import { formatQuantity, hasStock, shelfPath, specSummary } from "../format";
+import { Link, useLocation } from "../router";
+
+export function BoxPage({ code }: { code: string }) {
+  const box = useApi<BoxDetail>(`/boxes/${encodeURIComponent(code)}`);
+  const { params } = useLocation();
+  const focused = Number(params.get("entry")) || null;
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (box.data && focused) {
+      document.getElementById(`entry-${focused}`)?.scrollIntoView({ block: "center" });
+    }
+  }, [box.data, focused]);
+
+  if (!box.data) return <Status loading={box.loading} error={box.error} />;
+  const data = box.data;
+
+  function replaceEntry(updated: StockEntry) {
+    box.setData({
+      ...data,
+      contents: data.contents.map((e) => (e.id === updated.id ? updated : e)),
+    });
+  }
+
+  return (
+    <article className="stack">
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">{shelfPath(data)}</p>
+          <h1>
+            <span className="box-code">{data.code}</span> {data.description}
+          </h1>
+          {data.mixed && <span className="badge">Mixed Box</span>}
+        </div>
+        {!editing && (
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => setEditing(true)}>
+              Edit or move
+            </button>
+          </div>
+        )}
+      </header>
+
+      {editing && (
+        <EditBox
+          box={data}
+          onDone={(updated) => {
+            setEditing(false);
+            if (updated) box.reload();
+          }}
+        />
+      )}
+
+      <section className="stack">
+        <h2>Contents</h2>
+        {data.contents.length === 0 && (
+          <p className="muted">
+            Empty. Open an Item from <Link to="/items">the catalogue</Link> and assign it here.
+          </p>
+        )}
+        <ul className="placements">
+          {data.contents.map((entry) => {
+            const classes = ["card", "placement"];
+            if (!hasStock(entry.quantity)) classes.push("placement--empty");
+            if (entry.id === focused) classes.push("placement--focused");
+            return (
+              <li key={entry.id} id={`entry-${entry.id}`} className={classes.join(" ")}>
+                <div className="placement__head">
+                  <Link to={`/items/${entry.item.id}`}>
+                    <strong>{entry.item.name}</strong>
+                  </Link>
+                  <span className="placement__qty">
+                    {formatQuantity(entry.quantity, entry.item.stock_unit)}
+                  </span>
+                </div>
+                <p className="muted small">
+                  {entry.compartment ? `Compartment ${entry.compartment.name}` : "Loose in Box"}
+                  {entry.item.specifications.length > 0 &&
+                    ` · ${specSummary(entry.item.specifications)}`}
+                  {entry.item.archived && " · archived Item"}
+                </p>
+                <AdjustStock entry={entry} unit={entry.item.stock_unit} onChange={replaceEntry} />
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <section className="card stack">
+        <h2>Compartments</h2>
+        {data.compartments.length === 0 ? (
+          <p className="muted small">None. Add compartments if the Box is subdivided.</p>
+        ) : (
+          <p>{data.compartments.map((c) => c.name).join(", ")}</p>
+        )}
+        <AddByName
+          label="New compartment"
+          placeholder="Compartment, e.g. C4"
+          onAdd={async (name) => {
+            await api.post(`/boxes/${encodeURIComponent(data.code)}/compartments`, { name });
+            box.reload();
+          }}
+        />
+      </section>
+    </article>
+  );
+}
+
+function EditBox({ box, onDone }: { box: BoxDetail; onDone: (updated: boolean) => void }) {
+  const tree = useApi<RoomTree[]>("/locations");
+  const [description, setDescription] = useState(box.description);
+  const [mixed, setMixed] = useState(box.mixed);
+  const [shelfId, setShelfId] = useState(String(box.location.shelf.id));
+  const action = useAction();
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void action.run(async () => {
+      await api.patch(`/boxes/${encodeURIComponent(box.code)}`, {
+        description: description.trim(),
+        mixed,
+        shelf_id: Number(shelfId),
+      });
+      onDone(true);
+    });
+  }
+
+  return (
+    <form className="card form" onSubmit={submit}>
+      <p className="muted small">
+        The Box ID <strong>{box.code}</strong> is permanent and stays the same when the Box moves.
+      </p>
+      <label>
+        Description
+        <input value={description} onChange={(event) => setDescription(event.target.value)} />
+      </label>
+      <label>
+        Shelf
+        <select value={shelfId} onChange={(event) => setShelfId(event.target.value)}>
+          {tree.data?.map((room) =>
+            room.racks.flatMap((rack) =>
+              rack.shelves.map((shelf) => (
+                <option key={shelf.id} value={shelf.id}>
+                  {room.name} › {rack.name} › {shelf.name}
+                </option>
+              )),
+            ),
+          )}
+        </select>
+      </label>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={mixed}
+          onChange={(event) => setMixed(event.target.checked)}
+        />
+        Mixed Box
+      </label>
+      {(action.error ?? tree.error) && (
+        <p className="notice notice--error">{action.error ?? tree.error}</p>
+      )}
+      <div className="actions">
+        <button type="submit" disabled={action.pending || !tree.data}>
+          Save
+        </button>
+        <button type="button" className="secondary" onClick={() => onDone(false)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
