@@ -2,7 +2,28 @@
 
 A responsive web application for cataloguing electronic components, tools, and materials and finding them on the shelf. At a desktop, search for a part and see exactly where to pick it up. At the shelf, scan a box with a phone to see what it contains and update the quantity.
 
-**Project status** — Planning. The milestones below define the proposed implementation and how to verify each release in the lab.
+**Project status** — Milestone 1 implemented and awaiting lab acceptance. The milestones below define the implementation and how to verify each release in the lab.
+
+## Running it
+
+Requires Docker with the Compose plugin and `make`. Your user must be able to run `docker` without `sudo`, for example by being in the `docker` group.
+
+```sh
+make install   # build the API and web images
+make migrate   # create or upgrade the database at ./data/cave.db
+make seed      # optional: load sample data for the Milestone 1 acceptance test
+make run       # start the API and web UI; Ctrl+C to stop
+```
+
+Then open:
+
+- Web UI: http://localhost:5173
+- From a phone on the same network: `http://<this-computer's-IP-or-hostname>:5173`
+- API docs: http://localhost:8000/docs
+
+To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
+
+Run the checks with `make test` and `make lint`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for all commands, database migrations, and running without Docker.
 
 ## What a lookup should look like
 
@@ -34,9 +55,9 @@ Add a room-plan editor. Choose a fixed room corner as the origin, define the axi
 
 **Acceptance test** — Give someone unfamiliar with the lab a part number and a phone. They should be able to search, select a location with stock, walk to the highlighted rack, identify the correct shelf and box, and confirm the part by scanning its label. Move the rack marker once and verify that every box on that rack resolves to the updated coordinates.
 
-## Suggested implementation
+## Implementation
 
-React with TypeScript, FastAPI, and PostgreSQL fit the desktop and mobile workflows and can run together under Docker Compose. Start with a single API and database shared by both clients. Choose a persistent lab hostname reachable from phones before printing the first production labels.
+React with TypeScript (Vite) and FastAPI run together under Docker Compose, with one versioned API (`/api/v1`) and one database shared by the desktop and phone clients. Local development uses SQLite stored on the host at `./data/cave.db`, with the schema managed by Alembic. PostgreSQL remains an option for production ([ADR 0001](docs/adr/0001-local-sqlite-host-persistence.md)). Choose a persistent lab hostname reachable from phones before printing the first production labels.
 
 | Record            | What it owns                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------- |

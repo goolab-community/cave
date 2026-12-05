@@ -2,9 +2,9 @@
 
 ## Project status
 
-This repository is in planning. The `README.md` is the source of requirements, milestones, and acceptance tests; there is no application source, package manifest, or build/test configuration yet.
+Milestone 1 is implemented: FastAPI + SQLite + Alembic in `backend/`, React + TypeScript (Vite) in `frontend/`. The `README.md` remains the source of requirements, milestones, and acceptance tests; `docs/IMPLEMENTATION_PLAN.md` holds the milestone breakdown.
 
-Do not invent framework layout or commands until implementation tooling is added.
+Use the standard commands in `docs/DEVELOPMENT.md` (`make install`, `migrate`, `seed`, `run`, `test`, `lint`, `format`, `backup`). Schema changes go through Alembic migrations; run `alembic check` to confirm models and migrations agree.
 
 ## Domain model
 
