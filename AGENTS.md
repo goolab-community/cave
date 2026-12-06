@@ -18,7 +18,7 @@ Schema changes go through Alembic migrations: change `backend/app/models.py`, au
 
 Use the terminology in `README.md` and `GLOSSARY.md`:
 
-- **Item**: catalogue identity, category, aliases, specifications, optional manufacturer part number, and stock unit.
+- **Item**: catalogue identity, category, aliases, specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
 - **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates (Milestone 3).
 - **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, and current Shelf.
 - **Stock entry**: Item, Box, optional Compartment, and quantity in the Item's stock unit. Every change is recorded as a **Stock Adjustment**.

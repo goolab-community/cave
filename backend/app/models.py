@@ -41,6 +41,7 @@ class Item(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     manufacturer_part_number: Mapped[str | None] = mapped_column(String(120))
+    datasheet_url: Mapped[str | None] = mapped_column(String(2048))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))
     stock_unit_id: Mapped[int] = mapped_column(ForeignKey("stock_units.id"))
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -52,9 +53,22 @@ class Item(Base):
     specifications: Mapped[list["Specification"]] = relationship(
         cascade="all, delete-orphan", order_by="Specification.id"
     )
+    marketplace_links: Mapped[list["MarketplaceLink"]] = relationship(
+        cascade="all, delete-orphan", order_by="MarketplaceLink.id"
+    )
     stock_entries: Mapped[list["StockEntry"]] = relationship(
         back_populates="item", order_by="StockEntry.id"
     )
+
+
+class MarketplaceLink(Base):
+    """A named shop page where an Item can be bought. Up to three per Item."""
+
+    __tablename__ = "marketplace_links"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    url: Mapped[str] = mapped_column(String(2048))
 
 
 class Alias(Base):

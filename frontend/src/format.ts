@@ -48,3 +48,22 @@ export function quantityInputProps(unit: StockUnit) {
     ? ({ inputMode: "decimal", step: "any" } as const)
     : ({ inputMode: "numeric", step: 1, pattern: "[0-9]*" } as const);
 }
+
+/** Mirror of the API's link rule: only http(s) web addresses are accepted. */
+export function isWebUrl(input: string): boolean {
+  try {
+    const url = new URL(input.trim());
+    return (url.protocol === "http:" || url.protocol === "https:") && url.hostname !== "";
+  } catch {
+    return false;
+  }
+}
+
+/** "www.lcsc.com" → "lcsc.com"; used to suggest a name for a marketplace link. */
+export function linkHost(input: string): string {
+  try {
+    return new URL(input.trim()).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}

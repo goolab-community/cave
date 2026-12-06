@@ -2,11 +2,28 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 OptionalText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+MAX_MARKETPLACE_LINKS = 3
+
+
+def _require_http_url(value: str) -> str:
+    # Links are rendered as href; only web URLs are accepted (no javascript: etc.).
+    scheme, sep, rest = value.partition("://")
+    if not sep or scheme.lower() not in ("http", "https") or not rest or " " in value:
+        raise ValueError("Link must be a web address starting with http:// or https://")
+    return value
+
+
+WebUrl = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=2048),
+    AfterValidator(_require_http_url),
+]
 
 
 class Schema(BaseModel):
@@ -48,9 +65,23 @@ class SpecificationOut(Schema):
     value: str
 
 
+class MarketplaceLinkIn(Schema):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    url: WebUrl
+
+
+class MarketplaceLinkOut(Schema):
+    name: str
+    url: str
+
+
 class ItemIn(Schema):
     name: Name
     manufacturer_part_number: OptionalText | None = None
+    datasheet_url: WebUrl | None = None
+    marketplace_links: list[MarketplaceLinkIn] = Field(
+        default_factory=list, max_length=MAX_MARKETPLACE_LINKS
+    )
     category_id: int | None = None
     stock_unit_id: int
     aliases: list[Name] = Field(default_factory=list)
@@ -61,6 +92,8 @@ class ItemOut(Schema):
     id: int
     name: str
     manufacturer_part_number: str | None
+    datasheet_url: str | None
+    marketplace_links: list[MarketplaceLinkOut]
     category: CategoryOut | None
     stock_unit: StockUnitOut
     archived: bool

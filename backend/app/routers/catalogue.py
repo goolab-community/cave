@@ -3,7 +3,15 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Alias, Category, Item, Specification, StockEntry, StockUnit
+from ..models import (
+    Alias,
+    Category,
+    Item,
+    MarketplaceLink,
+    Specification,
+    StockEntry,
+    StockUnit,
+)
 from ..schemas import (
     CategoryIn,
     CategoryOut,
@@ -104,16 +112,21 @@ def _apply_item(db: Session, item: Item, payload: ItemIn) -> None:
 
     item.name = payload.name
     item.manufacturer_part_number = payload.manufacturer_part_number or None
+    item.datasheet_url = payload.datasheet_url or None
     item.category_id = payload.category_id
     item.stock_unit_id = payload.stock_unit_id
     # Replace aliases and specifications; flush deletions first so the unique
     # constraints do not see old and new rows together.
     item.aliases.clear()
     item.specifications.clear()
+    item.marketplace_links.clear()
     db.flush()
     item.aliases.extend(Alias(name=a) for a in aliases)
     item.specifications.extend(
         Specification(name=s.name, value=s.value) for s in payload.specifications
+    )
+    item.marketplace_links.extend(
+        MarketplaceLink(name=link.name, url=link.url) for link in payload.marketplace_links
     )
 
 

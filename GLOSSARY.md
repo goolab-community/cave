@@ -32,6 +32,12 @@ Structured information that distinguishes similar **Items**, such as value, tole
 An optional manufacturer identifier for an **Item**, kept separate from catalogue identity and **Specifications**.
 _Avoid_: Manufacturer ID.
 
+**Datasheet Link**:
+An optional web address of the manufacturer's datasheet for an **Item**.
+
+**Marketplace Link**:
+A named web address of a shop page where an **Item** can be bought. An **Item** has at most three.
+
 **Mixed Box**:
 A **Box** manually marked as containing multiple distinct **Items**.
 _Avoid_: Mixed package.

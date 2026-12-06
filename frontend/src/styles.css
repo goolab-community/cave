@@ -504,6 +504,13 @@ label.checkbox,
 
 .facts dd {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.link-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
 }
 
 /* Catalogue list */

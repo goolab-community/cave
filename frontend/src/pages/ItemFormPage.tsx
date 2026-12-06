@@ -6,11 +6,14 @@ import {
   type Item,
   type ItemDetail,
   type ItemInput,
+  MAX_MARKETPLACE_LINKS,
+  type MarketplaceLink,
   type Specification,
   type StockUnit,
   useApi,
 } from "../api";
 import { Status, useAction } from "../components";
+import { isWebUrl, linkHost } from "../format";
 import { navigate } from "../router";
 
 const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
@@ -60,6 +63,14 @@ function ItemForm({
       ? item.specifications
       : SUGGESTED_SPECS.map((spec) => ({ name: spec, value: "" })),
   );
+  const [datasheet, setDatasheet] = useState(item?.datasheet_url ?? "");
+  // Always show all three marketplace rows; empty rows are dropped on save.
+  const [links, setLinks] = useState<MarketplaceLink[]>(() =>
+    Array.from(
+      { length: MAX_MARKETPLACE_LINKS },
+      (_, i) => item?.marketplace_links[i] ?? { name: "", url: "" },
+    ),
+  );
   const [newCategory, setNewCategory] = useState("");
   const action = useAction();
   const unitLocked = (item?.placement_count ?? 0) > 0;
@@ -72,11 +83,42 @@ function ItemForm({
     setSpecs(specs.map((spec, i) => (i === index ? { ...spec, ...patch } : spec)));
   }
 
+  function updateLink(index: number, patch: Partial<MarketplaceLink>) {
+    setLinks(links.map((link, i) => (i === index ? { ...link, ...patch } : link)));
+  }
+
+  function linkError(): string | null {
+    if (datasheet.trim() && !isWebUrl(datasheet)) {
+      return "Datasheet link must start with http:// or https://";
+    }
+    for (const [i, link] of links.entries()) {
+      if (link.url.trim() && !isWebUrl(link.url)) {
+        return `Marketplace link ${i + 1} must start with http:// or https://`;
+      }
+      if (link.name.trim() && !link.url.trim()) {
+        return `Marketplace link ${i + 1} needs a URL`;
+      }
+    }
+    return null;
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    const error = linkError();
+    if (error) {
+      action.setError(error);
+      return;
+    }
     const payload: ItemInput = {
       name: name.trim(),
       manufacturer_part_number: mpn.trim() || null,
+      datasheet_url: datasheet.trim() || null,
+      marketplace_links: links
+        .filter((link) => link.url.trim())
+        .map((link) => ({
+          name: link.name.trim() || linkHost(link.url),
+          url: link.url.trim(),
+        })),
       category_id: categoryId ? Number(categoryId) : null,
       stock_unit_id: Number(unitId),
       aliases: aliases
@@ -217,6 +259,53 @@ function ItemForm({
             Add specification
           </button>
         </div>
+      </section>
+
+      <section className="card form">
+        <h2>Links</h2>
+        <label>
+          Datasheet <span className="muted">(optional)</span>
+          <input
+            type="url"
+            inputMode="url"
+            value={datasheet}
+            onChange={(event) => setDatasheet(event.target.value)}
+            placeholder="https://…/datasheet.pdf"
+            spellCheck={false}
+          />
+        </label>
+        <p className="muted small">
+          Up to {MAX_MARKETPLACE_LINKS} shops where this Item can be bought. A blank name uses the
+          site&apos;s address.
+        </p>
+        {links.map((link, index) => (
+          <div className="spec-row" key={index}>
+            <input
+              aria-label={`Marketplace ${index + 1} name`}
+              placeholder={linkHost(link.url) || "Shop, e.g. LCSC"}
+              value={link.name}
+              onChange={(event) => updateLink(index, { name: event.target.value })}
+            />
+            <input
+              type="url"
+              inputMode="url"
+              aria-label={`Marketplace ${index + 1} URL`}
+              placeholder="https://…"
+              value={link.url}
+              onChange={(event) => updateLink(index, { url: event.target.value })}
+              spellCheck={false}
+            />
+            <button
+              type="button"
+              className="link"
+              aria-label={`Clear marketplace ${index + 1}`}
+              disabled={!link.name && !link.url}
+              onClick={() => updateLink(index, { name: "", url: "" })}
+            >
+              Clear
+            </button>
+          </div>
+        ))}
       </section>
 
       <section className="card form">

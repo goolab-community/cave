@@ -50,8 +50,8 @@ class Lab:
     def box(self, shelf_id: int, **extra):
         return self.post("/boxes", {"shelf_id": shelf_id, **extra})
 
-    def item(self, name: str, unit_id: int, **extra):
-        return self.post("/items", {"name": name, "stock_unit_id": unit_id, **extra})
+    def item(self, name: str, unit_id: int, status: int = 201, **extra):
+        return self.post("/items", {"name": name, "stock_unit_id": unit_id, **extra}, status)
 
     def place(self, item_id: int, box_id: int, quantity, **extra):
         return self.post(

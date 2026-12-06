@@ -24,6 +24,7 @@ from .schemas import (
     ItemBrief,
     ItemOut,
     LocationPath,
+    MarketplaceLinkOut,
     RackOut,
     RoomOut,
     ShelfOut,
@@ -160,6 +161,7 @@ def item_query():
         selectinload(Item.stock_unit),
         selectinload(Item.aliases),
         selectinload(Item.specifications),
+        selectinload(Item.marketplace_links),
     )
 
 
@@ -210,6 +212,8 @@ def item_out(item: Item, totals: tuple[Decimal, int] | None) -> ItemOut:
         id=item.id,
         name=item.name,
         manufacturer_part_number=item.manufacturer_part_number,
+        datasheet_url=item.datasheet_url,
+        marketplace_links=[MarketplaceLinkOut.model_validate(m) for m in item.marketplace_links],
         category=CategoryOut.model_validate(item.category) if item.category else None,
         stock_unit=StockUnitOut.model_validate(item.stock_unit),
         archived=item.archived,

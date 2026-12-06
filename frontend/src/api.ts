@@ -20,10 +20,20 @@ export interface Specification {
   value: string;
 }
 
+/** A named shop page where an Item can be bought; an Item has at most three. */
+export interface MarketplaceLink {
+  name: string;
+  url: string;
+}
+
+export const MAX_MARKETPLACE_LINKS = 3;
+
 export interface Item {
   id: number;
   name: string;
   manufacturer_part_number: string | null;
+  datasheet_url: string | null;
+  marketplace_links: MarketplaceLink[];
   category: Category | null;
   stock_unit: StockUnit;
   archived: boolean;
@@ -128,6 +138,8 @@ export interface RoomTree extends Room {
 export interface ItemInput {
   name: string;
   manufacturer_part_number: string | null;
+  datasheet_url: string | null;
+  marketplace_links: MarketplaceLink[];
   category_id: number | null;
   stock_unit_id: number;
   aliases: string[];

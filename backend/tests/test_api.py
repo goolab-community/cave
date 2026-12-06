@@ -222,6 +222,46 @@ def test_items_are_editable_and_paginated(lab):
     assert len(page["items"]) == 2
 
 
+def test_item_datasheet_and_marketplace_links(lab):
+    unit = lab.unit()
+    links = [
+        {"name": "LCSC", "url": "https://www.lcsc.com/product-detail/C17414.html"},
+        {"name": "Mouser", "url": "https://www.mouser.com/ProductDetail/603-RC0805FR-0710KL"},
+        {"name": "AliExpress", "url": "http://aliexpress.com/item/1.html"},
+    ]
+    item = lab.item(
+        "10 kΩ resistor 0805",
+        unit["id"],
+        datasheet_url=" https://www.yageo.com/upload/media/product/RC_Datasheet.pdf ",
+        marketplace_links=links,
+    )
+    assert item["datasheet_url"] == "https://www.yageo.com/upload/media/product/RC_Datasheet.pdf"
+    assert item["marketplace_links"] == links
+    assert lab.client.get(f"/api/v1/items/{item['id']}").json()["marketplace_links"] == links
+    assert lab.search("10k 0805")[0]["item"]["datasheet_url"] == item["datasheet_url"]
+
+    # Saving replaces the links; omitting them clears them.
+    response = lab.client.put(
+        f"/api/v1/items/{item['id']}",
+        json={"name": item["name"], "stock_unit_id": unit["id"], "marketplace_links": links[:1]},
+    )
+    assert response.status_code == 200
+    assert response.json()["marketplace_links"] == links[:1]
+    assert response.json()["datasheet_url"] is None
+
+
+def test_item_links_must_be_web_urls_and_at_most_three(lab):
+    unit = lab.unit()
+    for url in ("javascript:alert(1)", "ftp://example.com/a.pdf", "www.example.com", "https://"):
+        lab.item("Part", unit["id"], datasheet_url=url, status=422)
+        lab.item("Part", unit["id"], marketplace_links=[{"name": "Shop", "url": url}], status=422)
+    lab.item(
+        "Part", unit["id"], marketplace_links=[{"name": "", "url": "https://a.example"}], status=422
+    )
+    four = [{"name": f"Shop {n}", "url": f"https://shop{n}.example"} for n in range(4)]
+    lab.item("Part", unit["id"], marketplace_links=four, status=422)
+
+
 def test_stock_unit_cannot_change_after_placement(lab):
     pieces = lab.unit()
     metres = lab.unit("m", "Metres", continuous=True)

@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 
 import { api, type ItemDetail, type StockEntry, useApi } from "../api";
 import { AdjustStock, AssignStock, Status, useAction } from "../components";
-import { boxLabel, formatQuantity, hasStock, shelfPath } from "../format";
+import { boxLabel, formatQuantity, hasStock, linkHost, shelfPath } from "../format";
 import { Link, navigate } from "../router";
 
 export function ItemPage({ id }: { id: string }) {
@@ -92,6 +92,28 @@ export function ItemPage({ id }: { id: string }) {
             <Fact key={spec.name} term={spec.name} value={spec.value} />
           ))}
           {data.aliases.length > 0 && <Fact term="Aliases" value={data.aliases.join(", ")} />}
+          {data.datasheet_url && (
+            <>
+              <dt>Datasheet</dt>
+              <dd>
+                <ExternalLink href={data.datasheet_url}>
+                  {linkHost(data.datasheet_url)}
+                </ExternalLink>
+              </dd>
+            </>
+          )}
+          {data.marketplace_links.length > 0 && (
+            <>
+              <dt>Buy from</dt>
+              <dd className="link-list">
+                {data.marketplace_links.map((link) => (
+                  <ExternalLink key={link.url} href={link.url}>
+                    {link.name}
+                  </ExternalLink>
+                ))}
+              </dd>
+            </>
+          )}
         </dl>
       </section>
 
@@ -136,5 +158,13 @@ function Fact({ term, value }: { term: string; value: string }) {
       <dt>{term}</dt>
       <dd>{value}</dd>
     </>
+  );
+}
+
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
   );
 }

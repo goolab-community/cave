@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import type { BoxSummary, StockUnit } from "./api";
-import { boxLabel, hasStock, quantityError, shelfPath, specSummary } from "./format";
+import {
+  boxLabel,
+  hasStock,
+  isWebUrl,
+  linkHost,
+  quantityError,
+  shelfPath,
+  specSummary,
+} from "./format";
 
 const pieces: StockUnit = { id: 1, code: "pcs", name: "Pieces", continuous: false };
 const metres: StockUnit = { id: 2, code: "m", name: "Metres", continuous: true };
@@ -59,5 +67,20 @@ describe("helpers", () => {
     ).toBe("10 kΩ · 0805");
     expect(hasStock("0")).toBe(false);
     expect(hasStock("0.5")).toBe(true);
+  });
+});
+
+describe("links", () => {
+  it("accepts only http(s) web addresses", () => {
+    expect(isWebUrl("https://www.lcsc.com/product-detail/C17414.html")).toBe(true);
+    expect(isWebUrl(" http://example.com ")).toBe(true);
+    expect(isWebUrl("javascript:alert(1)")).toBe(false);
+    expect(isWebUrl("ftp://example.com/a.pdf")).toBe(false);
+    expect(isWebUrl("www.example.com")).toBe(false);
+  });
+
+  it("suggests a shop name from the host", () => {
+    expect(linkHost("https://www.mouser.com/ProductDetail/x")).toBe("mouser.com");
+    expect(linkHost("not a url")).toBe("");
   });
 });
