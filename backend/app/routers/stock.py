@@ -14,6 +14,7 @@ from ..services import (
     get_compartment,
     invalid,
     not_found,
+    require_active_box,
     validate_quantity,
 )
 
@@ -21,7 +22,8 @@ router = APIRouter()
 
 
 def _load_entry(db: Session, entry_id: int) -> StockEntry:
-    entry = db.scalar(entry_query().where(StockEntry.id == entry_id))
+    # A placement in a removed Box stays readable; changes are checked separately.
+    entry = db.scalar(entry_query(include_removed_boxes=True).where(StockEntry.id == entry_id))
     if not entry:
         raise not_found("Stock entry")
     return entry
@@ -38,6 +40,7 @@ def create_stock_entry(payload: StockEntryIn, db: Session = Depends(get_db)):
     box = db.get(Box, payload.box_id)
     if not box:
         raise invalid("Box does not exist")
+    require_active_box(box)
     compartment = get_compartment(db, box, payload.compartment_id)
     quantity = validate_quantity(payload.quantity, item.stock_unit)
 
@@ -75,6 +78,7 @@ def get_stock_entry(entry_id: int, db: Session = Depends(get_db)):
 def create_adjustment(entry_id: int, payload: AdjustmentIn, db: Session = Depends(get_db)):
     """Receive (positive amount) or use (negative amount) stock in one placement."""
     entry = _load_entry(db, entry_id)
+    require_active_box(entry.box)
     adjust_stock(db, entry, payload.amount, payload.note)
     return entry_out(_load_entry(db, entry_id))
 

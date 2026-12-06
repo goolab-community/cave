@@ -4,7 +4,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..models import Box, Compartment, Rack, Room, Shelf, StockEntry
+from ..models import Box, Compartment, Rack, Room, Shelf, StockEntry, utcnow
 from ..schemas import (
     BoxDetail,
     BoxIn,
@@ -32,6 +32,7 @@ from ..services import (
     next_box_code,
     normalize_box_code,
     not_found,
+    require_active_box,
 )
 
 router = APIRouter()
@@ -80,7 +81,9 @@ def location_tree(db: Session = Depends(get_db)):
                             "id": shelf.id,
                             "rack_id": shelf.rack_id,
                             "name": shelf.name,
-                            "boxes": [_box_out(box) for box in shelf.boxes],
+                            "boxes": [
+                                _box_out(box) for box in shelf.boxes if box.removed_at is None
+                            ],
                         }
                         for shelf in rack.shelves
                     ],
@@ -159,6 +162,7 @@ def _box_out(box: Box) -> BoxOut:
         code=box.code,
         description=box.description,
         mixed=box.mixed,
+        removed_at=box.removed_at,
         location=location_path(box),
         compartments=[CompartmentOut.model_validate(c) for c in box.compartments],
     )
@@ -194,7 +198,9 @@ def preview_next_box_code(db: Session = Depends(get_db)):
 def get_box(code: str, db: Session = Depends(get_db)):
     box = load_box(db, code)
     contents = db.scalars(
-        entry_query().where(StockEntry.box_id == box.id).order_by(StockEntry.id)
+        entry_query(include_removed_boxes=True)
+        .where(StockEntry.box_id == box.id)
+        .order_by(StockEntry.id)
     ).all()
     return BoxDetail(**_box_out(box).model_dump(), contents=[entry_out(e) for e in contents])
 
@@ -202,6 +208,7 @@ def get_box(code: str, db: Session = Depends(get_db)):
 @router.patch("/boxes/{code}", response_model=BoxOut)
 def update_box(code: str, payload: BoxUpdate, db: Session = Depends(get_db)):
     box = load_box(db, code)
+    require_active_box(box)
     if payload.shelf_id is not None:
         if not db.get(Shelf, payload.shelf_id):
             raise invalid("Shelf does not exist")
@@ -218,6 +225,7 @@ def update_box(code: str, payload: BoxUpdate, db: Session = Depends(get_db)):
 @router.post("/boxes/{code}/compartments", response_model=CompartmentOut, status_code=201)
 def create_compartment(code: str, payload: CompartmentIn, db: Session = Depends(get_db)):
     box = load_box(db, code)
+    require_active_box(box)
     compartment = Compartment(box_id=box.id, name=payload.name.upper())
     db.add(compartment)
     _commit_unique(db, "Compartment already exists in this Box")
@@ -226,6 +234,7 @@ def create_compartment(code: str, payload: CompartmentIn, db: Session = Depends(
 
 def _load_compartment(db: Session, code: str, compartment_id: int) -> Compartment:
     box = load_box(db, code)
+    require_active_box(box)
     compartment = db.get(Compartment, compartment_id)
     if not compartment or compartment.box_id != box.id:
         raise not_found("Compartment")
@@ -256,3 +265,25 @@ def delete_compartment(code: str, compartment_id: int, db: Session = Depends(get
     db.delete(compartment)
     db.commit()
     return Response(status_code=204)
+
+
+@router.post("/boxes/{code}/remove", response_model=BoxOut)
+def remove_box(code: str, db: Session = Depends(get_db)):
+    """Retire an empty Box. Its ID stays reserved and its history is kept."""
+    box = load_box(db, code)
+    require_active_box(box)
+    if db.scalar(select(exists().where(StockEntry.box_id == box.id, StockEntry.quantity > 0))):
+        raise conflict(f"Box {box.code} still holds stock; use or move it first")
+    box.removed_at = utcnow()
+    db.commit()
+    db.expire(box)
+    return _box_out(load_box(db, box.code))
+
+
+@router.post("/boxes/{code}/restore", response_model=BoxOut)
+def restore_box(code: str, db: Session = Depends(get_db)):
+    box = load_box(db, code)
+    box.removed_at = None
+    db.commit()
+    db.expire(box)
+    return _box_out(load_box(db, box.code))

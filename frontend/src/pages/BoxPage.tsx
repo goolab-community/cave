@@ -24,6 +24,7 @@ export function BoxPage({ code }: { code: string }) {
   const { params } = useLocation();
   const focused = Number(params.get("entry")) || null;
   const [editing, setEditing] = useState(false);
+  const action = useAction();
 
   useEffect(() => {
     if (box.data && focused) {
@@ -33,6 +34,31 @@ export function BoxPage({ code }: { code: string }) {
 
   if (!box.data) return <Status loading={box.loading} error={box.error} />;
   const data = box.data;
+
+  const removed = data.removed_at !== null;
+  const holdsStock = data.contents.some((entry) => hasStock(entry.quantity));
+  const boxPath = `/boxes/${encodeURIComponent(data.code)}`;
+
+  function remove() {
+    if (
+      !window.confirm(
+        `Remove Box ${data.code}? It disappears from locations and search; ` +
+          `its ID stays reserved and it can be restored.`,
+      )
+    )
+      return;
+    void action.run(async () => {
+      await api.post(`${boxPath}/remove`);
+      box.reload();
+    });
+  }
+
+  function restore() {
+    void action.run(async () => {
+      await api.post(`${boxPath}/restore`);
+      box.reload();
+    });
+  }
 
   function replaceEntry(updated: StockEntry) {
     box.setData({
@@ -52,15 +78,49 @@ export function BoxPage({ code }: { code: string }) {
             <span className="box-code">{data.code}</span> {data.description}
           </h1>
           {data.mixed && <span className="badge">Mixed Box</span>}
+          {removed && <span className="badge badge--danger">Removed</span>}
         </div>
-        {!editing && (
+        {removed ? (
           <div className="actions">
-            <button type="button" className="secondary" onClick={() => setEditing(true)}>
-              Edit or move
+            <button type="button" disabled={action.pending} onClick={restore}>
+              Restore
             </button>
           </div>
+        ) : (
+          !editing && (
+            <div className="actions">
+              <button type="button" className="secondary" onClick={() => setEditing(true)}>
+                Edit or move
+              </button>
+              <button
+                type="button"
+                className="danger"
+                aria-disabled={holdsStock || undefined}
+                data-tooltip={
+                  holdsStock ? "Use or move all stock out of this Box first" : undefined
+                }
+                disabled={action.pending}
+                onClick={holdsStock ? undefined : remove}
+              >
+                Remove
+              </button>
+            </div>
+          )
         )}
       </header>
+
+      {removed && (
+        <p className="notice">
+          This Box was removed on {new Date(data.removed_at!).toLocaleDateString()}. Its ID{" "}
+          <strong>{data.code}</strong> stays reserved, so its label never points to another Box.
+          Restore it to use it again.
+        </p>
+      )}
+      {action.error && (
+        <p className="notice notice--error" role="alert">
+          {action.error}
+        </p>
+      )}
 
       {editing && (
         <EditBox
@@ -74,11 +134,14 @@ export function BoxPage({ code }: { code: string }) {
 
       <section className="stack">
         <h2>Contents</h2>
-        {data.contents.length === 0 && (
-          <p className="muted">
-            Empty. Open an Item from <Link to="/items">the catalogue</Link> and assign it here.
-          </p>
-        )}
+        {data.contents.length === 0 &&
+          (removed ? (
+            <p className="muted">Empty.</p>
+          ) : (
+            <p className="muted">
+              Empty. Open an Item from <Link to="/items">the catalogue</Link> and assign it here.
+            </p>
+          ))}
         <ul className="placements">
           {data.contents.map((entry) => {
             const classes = ["card", "placement"];
@@ -100,39 +163,43 @@ export function BoxPage({ code }: { code: string }) {
                     ` · ${specSummary(entry.item.specifications)}`}
                   {entry.item.archived && " · archived Item"}
                 </p>
-                <AdjustStock entry={entry} unit={entry.item.stock_unit} onChange={replaceEntry} />
+                {!removed && (
+                  <AdjustStock entry={entry} unit={entry.item.stock_unit} onChange={replaceEntry} />
+                )}
               </li>
             );
           })}
         </ul>
       </section>
 
-      <section className="card stack">
-        <h2>Compartments</h2>
-        {data.compartments.length === 0 ? (
-          <p className="muted small">None. Add compartments if the Box is subdivided.</p>
-        ) : (
-          <ul className="compartments">
-            {data.compartments.map((compartment) => (
-              <CompartmentRow
-                key={compartment.id}
-                boxCode={data.code}
-                compartment={compartment}
-                inUse={data.contents.some((e) => e.compartment?.id === compartment.id)}
-                onChange={box.reload}
-              />
-            ))}
-          </ul>
-        )}
-        <AddByName
-          label="New compartment"
-          placeholder="Compartment, e.g. C4"
-          onAdd={async (name) => {
-            await api.post(`/boxes/${encodeURIComponent(data.code)}/compartments`, { name });
-            box.reload();
-          }}
-        />
-      </section>
+      {!removed && (
+        <section className="card stack">
+          <h2>Compartments</h2>
+          {data.compartments.length === 0 ? (
+            <p className="muted small">None. Add compartments if the Box is subdivided.</p>
+          ) : (
+            <ul className="compartments">
+              {data.compartments.map((compartment) => (
+                <CompartmentRow
+                  key={compartment.id}
+                  boxCode={data.code}
+                  compartment={compartment}
+                  inUse={data.contents.some((e) => e.compartment?.id === compartment.id)}
+                  onChange={box.reload}
+                />
+              ))}
+            </ul>
+          )}
+          <AddByName
+            label="New compartment"
+            placeholder="Compartment, e.g. C4"
+            onAdd={async (name) => {
+              await api.post(`/boxes/${encodeURIComponent(data.code)}/compartments`, { name });
+              box.reload();
+            }}
+          />
+        </section>
+      )}
     </article>
   );
 }

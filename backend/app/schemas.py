@@ -187,6 +187,7 @@ class BoxOut(Schema):
     code: str
     description: str
     mixed: bool
+    removed_at: datetime | None
     location: LocationPath
     compartments: list[CompartmentOut]
 
@@ -196,6 +197,7 @@ class BoxSummary(Schema):
     code: str
     description: str
     mixed: bool
+    removed_at: datetime | None
     location: LocationPath
 
 

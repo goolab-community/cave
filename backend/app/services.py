@@ -129,6 +129,12 @@ def normalize_box_code(code: str) -> str:
 # Loading
 
 
+def require_active_box(box: Box) -> None:
+    """Reject changes to a removed Box; it must be restored first."""
+    if box.removed_at is not None:
+        raise conflict(f"Box {box.code} has been removed; restore it first")
+
+
 def load_box(db: Session, code: str) -> Box:
     box = db.scalar(
         select(Box)
@@ -143,8 +149,11 @@ def load_box(db: Session, code: str) -> Box:
     return box
 
 
-def entry_query():
-    return select(StockEntry).options(
+def entry_query(*, include_removed_boxes: bool = False):
+    query = select(StockEntry)
+    if not include_removed_boxes:
+        query = query.join(Box, StockEntry.box_id == Box.id).where(Box.removed_at.is_(None))
+    return query.options(
         selectinload(StockEntry.item).selectinload(Item.stock_unit),
         selectinload(StockEntry.item).selectinload(Item.specifications),
         selectinload(StockEntry.box)
@@ -184,6 +193,7 @@ def box_summary(box: Box) -> BoxSummary:
         code=box.code,
         description=box.description,
         mixed=box.mixed,
+        removed_at=box.removed_at,
         location=location_path(box),
     )
 

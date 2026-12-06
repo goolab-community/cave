@@ -83,6 +83,8 @@ export interface BoxSummary {
   code: string;
   description: string;
   mixed: boolean;
+  /** Set when the Box was removed; its ID stays reserved and it can be restored. */
+  removed_at: string | null;
   location: LocationPath;
 }
 

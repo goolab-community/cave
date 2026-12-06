@@ -32,7 +32,8 @@ Preserve these invariants:
 - Keep zero-quantity Stock entries: they stay searchable and linkable as Zero-Stock Placements.
 - Archive Items that have stock or adjustment history instead of deleting them.
 - Derive a Box's resolved location through Shelf and Rack; store Rack coordinates once.
-- Never change a Box's permanent ID or printed URL (`/boxes/<Box ID>`) when it moves or its contents change. A Box ID can be set manually only at creation, and only if unused.
+- Never change a Box's permanent ID or printed URL (`/boxes/<Box ID>`) when it moves or its contents change.
+- Never delete a Box or reuse its ID. Removing a Box sets `removed_at` (only when it holds no stock); a removed Box rejects changes until restored. A Box ID can be set manually only at creation, and only if unused.
 
 ## Implementation conventions
 

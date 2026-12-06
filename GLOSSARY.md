@@ -38,6 +38,10 @@ An optional web address of the manufacturer's datasheet for an **Item**.
 **Marketplace Link**:
 A named web address of a shop page where an **Item** can be bought. An **Item** has at most three.
 
+**Removed Box**:
+A **Box** taken out of use. It leaves the active hierarchy, search, and pickers, but keeps its **Box ID**, **Stock Entries**, and adjustment history, and can be restored. A **Box** is removed only when it holds no stock, and is never deleted.
+_Avoid_: Deleted box.
+
 **Mixed Box**:
 A **Box** manually marked as containing multiple distinct **Items**.
 _Avoid_: Mixed package.

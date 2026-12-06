@@ -116,7 +116,12 @@ class Shelf(Base):
 
 
 class Box(Base):
-    """Physical container. ``code`` is the permanent Box ID and never changes."""
+    """Physical container. ``code`` is the permanent Box ID and never changes.
+
+    A Box is never deleted, because its ID is printed on a label and must not be
+    reused. Removing it sets ``removed_at``: it leaves the active hierarchy but
+    keeps its ID, Stock Entries, and adjustment history, and can be restored.
+    """
 
     __tablename__ = "boxes"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -125,6 +130,7 @@ class Box(Base):
     shelf_id: Mapped[int] = mapped_column(ForeignKey("shelves.id"), index=True)
     mixed: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     shelf: Mapped[Shelf] = relationship(back_populates="boxes")
     compartments: Mapped[list["Compartment"]] = relationship(

@@ -208,6 +208,56 @@ def test_compartments_can_be_renamed_and_unused_ones_removed(lab):
     assert lab.client.delete(f"{base}/{spare['id']}").status_code == 404
 
 
+def test_removed_box_keeps_its_id_and_history_and_can_be_restored(lab):
+    unit = lab.unit()
+    shelf = lab.shelf()
+    keep = lab.box(shelf["id"])
+    box = lab.box(shelf["id"], description="Old parts")
+    compartment = lab.post(f"/boxes/{box['code']}/compartments", {"name": "C1"})
+    item = lab.item("Widget", unit["id"])
+    entry = lab.place(item["id"], box["id"], 3, compartment_id=compartment["id"])
+    base = f"/api/v1/boxes/{box['code']}"
+
+    # A Box that still holds stock cannot be removed.
+    assert lab.client.post(f"{base}/remove").status_code == 409
+    lab.adjust(entry["id"], -3)
+    response = lab.client.post(f"{base}/remove")
+    assert response.status_code == 200
+    assert response.json()["removed_at"] is not None
+    assert lab.client.post(f"{base}/remove").status_code == 409
+
+    # It leaves the hierarchy, search, and Item placements...
+    tree = lab.client.get("/api/v1/locations").json()
+    assert [b["code"] for b in tree[0]["racks"][0]["shelves"][0]["boxes"]] == [keep["code"]]
+    assert lab.search("widget")[0]["locations"] == []
+    assert lab.client.get(f"/api/v1/items/{item['id']}").json()["placements"] == []
+
+    # ...but its page, contents, and history stay readable.
+    detail = lab.client.get(base).json()
+    assert detail["removed_at"] is not None
+    assert [(e["id"], e["quantity"]) for e in detail["contents"]] == [(entry["id"], "0")]
+    adjustments = lab.client.get(f"/api/v1/stock-entries/{entry['id']}/adjustments").json()
+    assert len(adjustments) == 2
+
+    # It rejects every change until restored.
+    assert lab.client.patch(base, json={"description": "x"}).status_code == 409
+    assert lab.client.post(f"{base}/compartments", json={"name": "C2"}).status_code == 409
+    c1 = f"{base}/compartments/{compartment['id']}"
+    assert lab.client.patch(c1, json={"name": "C3"}).status_code == 409
+    lab.adjust(entry["id"], 1, status=409)
+    other = lab.item("Gadget", unit["id"])
+    lab.post("/stock-entries", {"item_id": other["id"], "box_id": box["id"]}, status=409)
+
+    # Its ID is never generated again.
+    assert lab.box(shelf["id"])["code"] != box["code"]
+    lab.post("/boxes", {"shelf_id": shelf["id"], "code": box["code"]}, status=409)
+
+    restored = lab.client.post(f"{base}/restore").json()
+    assert restored["removed_at"] is None
+    assert lab.adjust(entry["id"], 1)["quantity"] == "1"
+    assert lab.search("widget")[0]["locations"][0]["box"]["code"] == box["code"]
+
+
 def test_box_ids_are_generated_unique_and_permanent(lab):
     shelf = lab.shelf()
     assert lab.box(shelf["id"])["code"] == "B001"

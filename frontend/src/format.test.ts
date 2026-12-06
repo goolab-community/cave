@@ -11,6 +11,7 @@ const box: BoxSummary = {
   code: "B017",
   description: "SMD resistors",
   mixed: true,
+  removed_at: null,
   location: {
     room: { id: 1, name: "Main lab" },
     rack: { id: 1, room_id: 1, name: "R2" },
