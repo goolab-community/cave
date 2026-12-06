@@ -8,6 +8,9 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
+    // Accept any Host header so phones can use the machine's LAN hostname
+    // (e.g. http://saturn.local:5173), not only its IP address.
+    allowedHosts: true,
     proxy: {
       "/api": process.env.API_PROXY_TARGET ?? "http://localhost:8000",
     },

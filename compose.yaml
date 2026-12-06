@@ -26,6 +26,6 @@ services:
       - /app/node_modules
     ports:
       # Phones on the lab network open http://<this-host>:5173
-      - "5173:5173"
+      - "0.0.0.0:5173:5173"
     depends_on:
       - api
