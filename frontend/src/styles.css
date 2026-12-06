@@ -423,6 +423,16 @@ button:disabled {
   font-weight: 500;
 }
 
+/* A label with a compound control (input plus buttons) below it. */
+.field {
+  display: grid;
+  gap: 4px;
+}
+
+.form .field > label {
+  display: block;
+}
+
 label.checkbox,
 .form label.checkbox,
 .filters label.checkbox {

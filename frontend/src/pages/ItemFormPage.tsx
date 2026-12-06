@@ -17,6 +17,7 @@ import { isWebUrl, linkHost } from "../format";
 import { navigate } from "../router";
 
 const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
+const NEW_CATEGORY = "new";
 
 export function ItemFormPage({ id }: { id?: string }) {
   const existing = useApi<ItemDetail>(id ? `/items/${id}` : null);
@@ -71,8 +72,9 @@ function ItemForm({
       (_, i) => item?.marketplace_links[i] ?? { name: "", url: "" },
     ),
   );
-  const [newCategory, setNewCategory] = useState("");
+  const [newCategory, setNewCategory] = useState<string | null>(null);
   const action = useAction();
+  const categoryAction = useAction();
   const unitLocked = (item?.placement_count ?? 0) > 0;
 
   useEffect(() => {
@@ -137,11 +139,18 @@ function ItemForm({
     });
   }
 
-  async function addCategory() {
-    const created = await api.post<Category>("/categories", { name: newCategory.trim() });
-    setNewCategory("");
-    setCategoryId(String(created.id));
-    onCategoryAdded();
+  function addCategory() {
+    void categoryAction.run(async () => {
+      const created = await api.post<Category>("/categories", { name: (newCategory ?? "").trim() });
+      setNewCategory(null);
+      setCategoryId(String(created.id));
+      onCategoryAdded();
+    });
+  }
+
+  function cancelNewCategory() {
+    setNewCategory(null);
+    categoryAction.setError(undefined);
   }
 
   return (
@@ -158,33 +167,62 @@ function ItemForm({
             placeholder="10 kΩ resistor 0805"
           />
         </label>
-        <label>
-          Category
-          <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-            <option value="">Uncategorised</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="inline-form">
-          <input
-            aria-label="New category name"
-            placeholder="Add a category"
-            value={newCategory}
-            onChange={(event) => setNewCategory(event.target.value)}
-          />
-          <button
-            type="button"
-            className="secondary"
-            disabled={!newCategory.trim() || action.pending}
-            onClick={() => void action.run(addCategory)}
-          >
-            Add
-          </button>
-        </div>
+        {newCategory === null ? (
+          <label>
+            Category
+            <select
+              value={categoryId}
+              onChange={(event) => {
+                if (event.target.value === NEW_CATEGORY) setNewCategory("");
+                else setCategoryId(event.target.value);
+              }}
+            >
+              <option value="">Uncategorised</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+              <option value={NEW_CATEGORY}>+ New category…</option>
+            </select>
+          </label>
+        ) : (
+          <div className="field">
+            <label htmlFor="new-category">New category</label>
+            <div className="inline-form">
+              <input
+                id="new-category"
+                value={newCategory}
+                placeholder="Category name, e.g. Resistors"
+                autoFocus
+                onChange={(event) => setNewCategory(event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter adds the category instead of submitting the Item form.
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    if (newCategory.trim()) addCategory();
+                  }
+                  if (event.key === "Escape") cancelNewCategory();
+                }}
+              />
+              <button
+                type="button"
+                disabled={!newCategory.trim() || categoryAction.pending}
+                onClick={addCategory}
+              >
+                Add
+              </button>
+              <button type="button" className="secondary" onClick={cancelNewCategory}>
+                Cancel
+              </button>
+            </div>
+            {categoryAction.error && (
+              <p className="notice notice--error" role="alert">
+                {categoryAction.error}
+              </p>
+            )}
+          </div>
+        )}
         <label>
           Stock unit
           <select
