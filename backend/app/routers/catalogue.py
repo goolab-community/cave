@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -15,6 +15,7 @@ from ..models import (
 from ..schemas import (
     CategoryIn,
     CategoryOut,
+    CategoryUsage,
     ItemDetail,
     ItemIn,
     ItemOut,
@@ -71,6 +72,41 @@ def rename_category(category_id: int, payload: CategoryIn, db: Session = Depends
     category.name = payload.name
     db.commit()
     return category
+
+
+CATEGORY_USAGE_EXAMPLES = 5
+
+
+def _load_category(db: Session, category_id: int) -> Category:
+    category = db.get(Category, category_id)
+    if not category:
+        raise not_found("Category")
+    return category
+
+
+@router.get("/categories/{category_id}/usage", response_model=CategoryUsage)
+def category_usage(category_id: int, db: Session = Depends(get_db)):
+    """Items using a Category, archived ones included, for the removal warning."""
+    _load_category(db, category_id)
+    in_category = Item.category_id == category_id
+    total = db.scalar(select(func.count(Item.id)).where(in_category))
+    examples = db.scalars(
+        select(Item)
+        .where(in_category)
+        .order_by(Item.archived, func.lower(Item.name), Item.id)
+        .limit(CATEGORY_USAGE_EXAMPLES)
+    ).all()
+    return CategoryUsage(total=total, items=examples)
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: int, db: Session = Depends(get_db)):
+    """Delete a Category; Items that used it become Uncategorised, not deleted."""
+    category = _load_category(db, category_id)
+    db.execute(update(Item).where(Item.category_id == category_id).values(category_id=None))
+    db.delete(category)
+    db.commit()
+    return Response(status_code=204)
 
 
 # Stock units

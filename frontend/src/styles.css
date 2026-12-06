@@ -187,6 +187,12 @@ main {
   background: var(--accent-soft);
 }
 
+.notice--warning {
+  background: #fff7e6;
+  border: 1px solid #f3d19c;
+  color: #6b4a0f;
+}
+
 .notice--error {
   background: var(--danger-soft);
   color: var(--danger);
@@ -915,4 +921,38 @@ label.checkbox,
   .focused {
     animation: none;
   }
+}
+
+/* Categories on the Catalogue page */
+
+.category {
+  display: grid;
+  gap: 6px;
+}
+
+.category__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.category__row .icon-button {
+  width: 36px;
+  min-height: 36px;
+}
+
+.category__items {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.notice p {
+  margin: 0;
+}
+
+/* Push the rename icon to the right so it sits next to the remove icon. */
+.category__row .editable {
+  flex: 1;
+  justify-content: space-between;
 }

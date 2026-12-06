@@ -279,6 +279,35 @@ def test_box_ids_are_generated_unique_and_permanent(lab):
     assert moved["location"]["rack"]["name"] == "R2"
 
 
+def test_category_usage_and_removal_uncategorises_items(lab):
+    unit = lab.unit()
+    resistors = lab.post("/categories", {"name": "Resistors"})
+    tools = lab.post("/categories", {"name": "Tools"})
+    names = ["r7", "R1", "r3", "R6", "r2", "r5", "R4"]
+    items = {n: lab.item(n, unit["id"], category_id=resistors["id"]) for n in names}
+    lab.post(f"/items/{items['r2']['id']}/archive", {}, status=200)
+    meter = lab.item("Multimeter", unit["id"], category_id=tools["id"])
+
+    usage = lab.client.get(f"/api/v1/categories/{resistors['id']}/usage").json()
+    assert usage["total"] == 7
+    # Active Items first, then by name case-insensitively; at most five examples.
+    assert [i["name"] for i in usage["items"]] == ["R1", "r3", "R4", "r5", "R6"]
+    unused = lab.post("/categories", {"name": "Unused"})
+    assert lab.client.get(f"/api/v1/categories/{unused['id']}/usage").json() == {
+        "total": 0,
+        "items": [],
+    }
+
+    assert lab.client.delete(f"/api/v1/categories/{resistors['id']}").status_code == 204
+    assert [c["name"] for c in lab.client.get("/api/v1/categories").json()] == ["Tools", "Unused"]
+    for item in items.values():
+        assert lab.client.get(f"/api/v1/items/{item['id']}").json()["category"] is None
+    assert lab.client.get(f"/api/v1/items/{meter['id']}").json()["category"]["name"] == "Tools"
+
+    assert lab.client.delete(f"/api/v1/categories/{resistors['id']}").status_code == 404
+    assert lab.client.get(f"/api/v1/categories/{resistors['id']}/usage").status_code == 404
+
+
 def test_items_are_editable_and_paginated(lab):
     unit = lab.unit()
     category = lab.post("/categories", {"name": "Passives"})

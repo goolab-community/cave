@@ -1,5 +1,7 @@
-import { api, type Category, type ItemPage, useApi } from "../api";
-import { AddByName, EditableName, Status } from "../components";
+import { useState } from "react";
+
+import { api, type Category, type CategoryUsage, type ItemPage, useApi } from "../api";
+import { AddByName, EditableName, IconButton, Status, useAction } from "../components";
 import { formatQuantity, hasStock, specSummary } from "../format";
 import { Link, navigate, useLocation } from "../router";
 
@@ -128,17 +130,19 @@ export function CataloguePage() {
         <Status loading={categories.loading && !categories.data} error={categories.error}>
           <ul className="plain">
             {categories.data?.map((category) => (
-              <li key={category.id}>
-                <EditableName
-                  label="category"
-                  value={category.name}
-                  onSave={async (name) => {
-                    await api.patch(`/categories/${category.id}`, { name });
-                    categories.reload();
-                    items.reload();
-                  }}
-                />
-              </li>
+              <CategoryRow
+                key={category.id}
+                category={category}
+                onChange={() => {
+                  categories.reload();
+                  items.reload();
+                }}
+                onRemoved={() => {
+                  if (categoryId === String(category.id)) setFilter({ category: null });
+                  categories.reload();
+                  items.reload();
+                }}
+              />
             ))}
           </ul>
           <AddByName
@@ -151,5 +155,118 @@ export function CataloguePage() {
         </Status>
       </section>
     </div>
+  );
+}
+
+function CategoryRow({
+  category,
+  onChange,
+  onRemoved,
+}: {
+  category: Category;
+  onChange: () => void;
+  onRemoved: () => void;
+}) {
+  // Set while the removal warning is open.
+  const [usage, setUsage] = useState<CategoryUsage | null>(null);
+  const action = useAction();
+  const path = `/categories/${category.id}`;
+
+  function cancel() {
+    setUsage(null);
+    action.setError(undefined);
+  }
+
+  return (
+    <li className="category">
+      <div className="category__row">
+        <EditableName
+          label="category"
+          value={category.name}
+          onSave={async (name) => {
+            await api.patch(path, { name });
+            onChange();
+          }}
+        />
+        {!usage && (
+          <IconButton
+            icon="trash"
+            tone="danger"
+            label={`Remove category ${category.name}`}
+            disabled={action.pending}
+            onClick={() =>
+              void action.run(async () => setUsage(await api.get<CategoryUsage>(`${path}/usage`)))
+            }
+          />
+        )}
+      </div>
+      {usage && (
+        <div
+          className={usage.total ? "notice notice--warning stack" : "notice stack"}
+          role="alertdialog"
+          aria-label={`Remove category ${category.name}`}
+        >
+          {usage.total === 0 ? (
+            <p>
+              Remove <strong>{category.name}</strong>? No Items use it.
+            </p>
+          ) : (
+            <>
+              <p>
+                <strong>{category.name}</strong> is used by {usage.total}{" "}
+                {usage.total === 1 ? "Item" : "Items"}. Removing it makes{" "}
+                {usage.total === 1 ? "it" : "them"} <strong>Uncategorised</strong>; no Item is
+                deleted.
+              </p>
+              <ul className="category__items">
+                {usage.items.map((item) => (
+                  <li key={item.id}>
+                    <Link to={`/items/${item.id}`}>{item.name}</Link>
+                    {item.archived && <span className="badge">Archived</span>}
+                  </li>
+                ))}
+              </ul>
+              {usage.total > usage.items.length && (
+                <p>
+                  <Link to={`/items?category=${category.id}&archived=1`}>
+                    and {usage.total - usage.items.length} more
+                  </Link>
+                </p>
+              )}
+            </>
+          )}
+          {action.error && (
+            <p className="notice notice--error" role="alert">
+              {action.error}
+            </p>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              className="danger"
+              autoFocus
+              disabled={action.pending}
+              onClick={() =>
+                void action.run(async () => {
+                  await api.delete(path);
+                  setUsage(null);
+                  onRemoved();
+                })
+              }
+            >
+              {usage.total ? "Remove anyway" : "Remove"}
+            </button>
+            <button type="button" className="secondary" onClick={cancel}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {!usage && action.error && (
+        <p className="notice notice--error" role="alert">
+          {action.error}
+        </p>
+      )}
+    </li>
   );
 }

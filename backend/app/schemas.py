@@ -42,6 +42,19 @@ class CategoryOut(Schema):
     name: str
 
 
+class CategoryItem(Schema):
+    id: int
+    name: str
+    archived: bool
+
+
+class CategoryUsage(Schema):
+    """How many Items use a Category, with the first few by name as examples."""
+
+    total: int
+    items: list[CategoryItem]
+
+
 class StockUnitIn(Schema):
     code: ShortName
     name: Name

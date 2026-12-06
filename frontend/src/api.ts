@@ -8,6 +8,12 @@ export interface Category {
   name: string;
 }
 
+/** Items using a Category: the total and the first few by name. */
+export interface CategoryUsage {
+  total: number;
+  items: { id: number; name: string; archived: boolean }[];
+}
+
 export interface StockUnit {
   id: number;
   code: string;
