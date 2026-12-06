@@ -2,48 +2,58 @@
 
 ## Project status
 
-Milestone 1 is implemented: FastAPI + SQLite + Alembic in `backend/`, React + TypeScript (Vite) in `frontend/`. The `README.md` remains the source of requirements, milestones, and acceptance tests; `docs/IMPLEMENTATION_PLAN.md` holds the milestone breakdown.
+- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`.
+- **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, and receive/use from the Box page exist; printable QR labels and a persistent lab hostname do not.
+- **Milestone 3 (room plan)**: not started. `Rack` and `Room` have no coordinates, origin, or axes yet.
 
-Use the standard commands in `docs/DEVELOPMENT.md` (`make install`, `migrate`, `seed`, `run`, `test`, `lint`, `format`, `backup`). Schema changes go through Alembic migrations; run `alembic check` to confirm models and migrations agree.
+`README.md` is the source of requirements, milestones, and acceptance tests. `docs/IMPLEMENTATION_PLAN.md` holds the milestone breakdown, `docs/DEVELOPMENT.md` the commands and a code map, `GLOSSARY.md` the canonical domain terms, and `docs/adr/` the architectural decisions.
+
+## Commands
+
+Run everything through the `make` targets in `docs/DEVELOPMENT.md`: `install`, `migrate`, `seed`, `run`, `down`, `test`, `lint`, `format`, `backup`. They run inside Docker Compose. `make test` and `make lint` must pass before a change is finished. Add any new task to the `Makefile` and document it in `docs/DEVELOPMENT.md`.
+
+Schema changes go through Alembic migrations: change `backend/app/models.py`, autogenerate a migration, review it, and confirm `alembic check` reports no differences. Never edit a committed migration.
 
 ## Domain model
 
-Use the terminology in `README.md`:
+Use the terminology in `README.md` and `GLOSSARY.md`:
 
-- **Item**: catalogue identity, category, aliases, specifications, and stock unit.
-- **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates.
-- **Box**: permanent ID and URL, label description, and current Shelf.
-- **Stock entry**: Item, Box, optional compartment, and quantity in the Item's stock unit.
+- **Item**: catalogue identity, category, aliases, specifications, optional manufacturer part number, and stock unit.
+- **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates (Milestone 3).
+- **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, and current Shelf.
+- **Stock entry**: Item, Box, optional Compartment, and quantity in the Item's stock unit. Every change is recorded as a **Stock Adjustment**.
 
 Preserve these invariants:
 
 - One Item can have stock in multiple Boxes; one Box can contain multiple Items.
-- Catalogue totals are sums of Stock entry quantities.
-- Store quantity on Stock entries, not Items.
-- Use atomic database operations for stock adjustments and reject withdrawals exceeding available quantity.
+- Store quantity on Stock entries, not Items; catalogue totals are sums of Stock entry quantities, computed by the API.
+- Quantities are exact decimals, stored as integer micro-units (`backend.app.db.Quantity`) and sent as JSON strings. Count units accept whole numbers only.
+- Apply stock adjustments as one atomic conditional update and reject withdrawals exceeding available quantity.
+- Keep zero-quantity Stock entries: they stay searchable and linkable as Zero-Stock Placements.
+- Archive Items that have stock or adjustment history instead of deleting them.
 - Derive a Box's resolved location through Shelf and Rack; store Rack coordinates once.
-- Never change a Box's permanent ID or printed URL when it moves or its contents change.
+- Never change a Box's permanent ID or printed URL (`/boxes/<Box ID>`) when it moves or its contents change. A Box ID can be set manually only at creation, and only if unused.
 
 ## Implementation conventions
 
 - Align work with the three milestone acceptance tests in `README.md`.
-- For variant search, distinguish value, tolerance, package, manufacturer part number, and other relevant specifications.
+- For variant search, distinguish value, tolerance, package, manufacturer part number, and other relevant specifications. Search rules live in `backend/app/search.py`; add a case to `backend/tests/test_search.py` for every new value, package, or text rule.
 - Add a persistent, lab-reachable hostname before any production QR labels are printed.
 - Keep the desktop and phone workflows usable against the same API and database.
-- Before implementation, document and use standard package scripts or task commands for build, run, test, lint, and format work.
 - Record significant domain terms in `GLOSSARY.md` only when they are stable enough to need canonical definitions.
 - Use `docs/adr/` only for significant, hard-to-reverse architectural decisions with real trade-offs.
 
 ## Validation
 
-At minimum, verify the acceptance behavior from `README.md`:
+Run `make test` and `make lint`. Beyond that, verify the acceptance behavior from `README.md` for each milestone that is implemented:
 
-1. Variant-aware search with split stock across Boxes.
+1. Variant-aware search with split stock across Boxes (`make seed` loads this data).
 2. Stable QR box URLs, desktop/mobile updates, and physical box moves.
 3. Room-plan rack movement reflected by all resolved Box locations.
 
 ## Repository conventions
 
+- Work on `dev`; `master` is updated only by merging `dev`.
 - Commit subjects follow Semantic Commit format: `type(scope): subject`.
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, or `chore`.
 - Preserve any existing destructive-command safeguards.

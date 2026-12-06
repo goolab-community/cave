@@ -6,7 +6,12 @@ A responsive web application for cataloguing electronic components, tools, and m
 
 ## Running it
 
-Requires Docker with the Compose plugin and `make`. Your user must be able to run `docker` without `sudo`, for example by being in the `docker` group.
+Requires Docker with the Compose plugin and `make`. Your user must be able to run `docker` without `sudo`. On Linux, add yourself to the `docker` group once, then log out and back in:
+
+```sh
+sudo usermod -aG docker "$USER"
+docker ps   # should work without sudo
+```
 
 ```sh
 make install   # build the API and web images
@@ -24,6 +29,13 @@ Then open:
 To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
 
 Run the checks with `make test` and `make lint`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for all commands, database migrations, and running without Docker.
+
+## Contributing
+
+- Work on the `dev` branch. `master` holds reviewed, working releases and is updated by merging `dev`.
+- Before committing, check that `git config user.name` and `git config user.email` show the identity you want on the commit.
+- Write commit subjects in Semantic Commit format: `type(scope): subject`, where type is `feat`, `fix`, `docs`, `style`, `refactor`, `test`, or `chore`.
+- `make test` and `make lint` must pass before you commit.
 
 ## What a lookup should look like
 

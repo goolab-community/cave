@@ -11,3 +11,9 @@
 - Search behaviour lives in `backend/app/search.py` and is unit-tested in `backend/tests/test_search.py`; add a test case for every new value, package, or text rule.
 - Box URLs (`/boxes/<Box ID>`) will be printed in QR codes; keep that route and the Box ID stable.
 - A project hook blocks `rm -rf`; use targeted `rm` or `rmdir` instead.
+
+## Git
+
+- Commit on `dev`, never directly on `master`; merging `dev` into `master` and any push happen only when the user asks.
+- Before the first commit of a session, check `git config user.name` and `git config user.email`. If either looks like a default or a work identity rather than the user's, stop and ask. Earlier commits had to be rewritten because of a wrong identity.
+- Never rewrite or force-push history that is already on `origin` without explicit confirmation.
