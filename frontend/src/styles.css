@@ -248,6 +248,72 @@ button.link {
   text-decoration: underline;
 }
 
+/* Icon-only buttons; the label shows as a tooltip on hover and keyboard focus. */
+
+button.icon-button {
+  position: relative;
+  width: var(--tap);
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.icon-button:hover,
+button.icon-button:focus-visible {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+button.icon-button--danger:hover,
+button.icon-button--danger:focus-visible {
+  border-color: #f1b8b2;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+button.icon-button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* Fade only the icon, so the tooltip explaining why stays readable. */
+button.icon-button[aria-disabled="true"] svg {
+  opacity: 0.4;
+}
+
+button.icon-button[aria-disabled="true"]:hover,
+button.icon-button[aria-disabled="true"]:focus-visible {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+button.icon-button::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  z-index: 10;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  width: max-content;
+  max-width: 220px;
+  text-align: left;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+button.icon-button:hover::after,
+button.icon-button:focus-visible::after {
+  opacity: 1;
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -617,17 +683,34 @@ label.checkbox,
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: 6px;
 }
 
 .compartment {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 8px 12px;
+  padding: 8px 0;
 }
 
-.compartment > button {
-  font-size: 0.8rem;
+.compartment + .compartment {
+  border-top: 1px solid var(--line);
+}
+
+.compartment__name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.compartment .actions {
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.compartment__edit,
+.compartment__error {
+  flex: 1 1 100%;
 }

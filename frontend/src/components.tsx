@@ -354,3 +354,67 @@ export function AddByName({
     </form>
   );
 }
+
+const ICONS = {
+  edit: (
+    <>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M6 6l1 14h10l1-14" />
+      <path d="M10 11v6M14 11v6" />
+    </>
+  ),
+};
+
+/**
+ * A square button showing only an icon; its label appears as a tooltip on hover
+ * and focus and is announced by screen readers. `unavailable` keeps the button
+ * hoverable (unlike `disabled`) so the tooltip can explain why it cannot be used.
+ */
+export function IconButton({
+  icon,
+  label,
+  tone = "default",
+  unavailable = false,
+  disabled,
+  onClick,
+}: {
+  icon: keyof typeof ICONS;
+  label: string;
+  tone?: "default" | "danger";
+  unavailable?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`icon-button icon-button--${tone}`}
+      aria-label={label}
+      aria-disabled={unavailable || undefined}
+      data-tooltip={label}
+      disabled={disabled}
+      onClick={unavailable ? undefined : onClick}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {ICONS[icon]}
+      </svg>
+    </button>
+  );
+}

@@ -8,7 +8,7 @@ import {
   type StockEntry,
   useApi,
 } from "../api";
-import { AddByName, AdjustStock, EditableName, Status, useAction } from "../components";
+import { AddByName, AdjustStock, IconButton, Status, useAction } from "../components";
 import { formatQuantity, hasStock, shelfPath, specSummary } from "../format";
 import { Link, useLocation } from "../router";
 
@@ -140,37 +140,86 @@ function CompartmentRow({
   onChange: () => void;
 }) {
   const path = `/boxes/${encodeURIComponent(boxCode)}/compartments/${compartment.id}`;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(compartment.name);
   const action = useAction();
+
+  function rename(event: FormEvent) {
+    event.preventDefault();
+    void action.run(async () => {
+      await api.patch(path, { name: draft.trim() });
+      setEditing(false);
+      onChange();
+    });
+  }
+
+  function remove() {
+    if (!window.confirm(`Remove compartment ${compartment.name} from ${boxCode}?`)) return;
+    void action.run(async () => {
+      await api.delete(path);
+      onChange();
+    });
+  }
+
   return (
     <li className="compartment">
-      <EditableName
-        label="compartment"
-        value={compartment.name}
-        onSave={async (name) => {
-          await api.patch(path, { name });
-          onChange();
-        }}
-      />
-      {inUse ? (
-        <span className="muted small">holds stock</span>
+      {editing ? (
+        <form className="inline-form compartment__edit" onSubmit={rename}>
+          <input
+            aria-label={`New name for compartment ${compartment.name}`}
+            value={draft}
+            required
+            autoFocus
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <div className="actions">
+            <button type="submit" disabled={action.pending || !draft.trim()}>
+              Save
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                setEditing(false);
+                action.setError(undefined);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
       ) : (
-        <button
-          type="button"
-          className="link"
-          aria-label={`Remove compartment ${compartment.name}`}
-          disabled={action.pending}
-          onClick={() => {
-            if (!window.confirm(`Remove compartment ${compartment.name} from ${boxCode}?`)) return;
-            void action.run(async () => {
-              await api.delete(path);
-              onChange();
-            });
-          }}
-        >
-          Remove
-        </button>
+        <>
+          <span className="compartment__name">{compartment.name}</span>
+          <div className="actions">
+            <IconButton
+              icon="edit"
+              label={`Rename ${compartment.name}`}
+              onClick={() => {
+                setDraft(compartment.name);
+                setEditing(true);
+              }}
+            />
+            <IconButton
+              icon="trash"
+              tone="danger"
+              label={
+                inUse
+                  ? `${compartment.name} holds stock and cannot be removed`
+                  : `Remove ${compartment.name}`
+              }
+              unavailable={inUse}
+              disabled={action.pending}
+              onClick={remove}
+            />
+          </div>
+        </>
       )}
-      {action.error && <span className="notice notice--error">{action.error}</span>}
+      {action.error && (
+        <p className="notice notice--error compartment__error" role="alert">
+          {action.error}
+        </p>
+      )}
     </li>
   );
 }
