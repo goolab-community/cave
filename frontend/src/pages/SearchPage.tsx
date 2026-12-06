@@ -95,7 +95,7 @@ function ResultCard({ result }: { result: SearchResult }) {
                 >
                   <span className="location__box">{boxLabel(entry.box, entry.compartment)}</span>
                   <span className="location__path">
-                    <LocationTrail box={entry.box} />
+                    <LocationTrail box={entry.box} linked={false} />
                     {entry.box.description && ` · ${entry.box.description}`}
                   </span>
                   <span className="location__qty">

@@ -1,13 +1,24 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { api, type Box, type RoomTree, type ShelfTree, useApi } from "../api";
 import { AddByName, EditableName, LevelIcon, Status, useAction } from "../components";
-import { Link } from "../router";
+import { Link, useLocation } from "../router";
 
 /** Room, Rack, Shelf, and Box administration. */
 export function LocationsPage() {
   const tree = useApi<RoomTree[]>("/locations");
   const reload = tree.reload;
+  // ?focus=rack-2 comes from a location trail; scroll to that Room, Rack, or Shelf.
+  const focus = useLocation().params.get("focus");
+  const loaded = Boolean(tree.data);
+
+  useEffect(() => {
+    if (loaded && focus) {
+      document.getElementById(focus)?.scrollIntoView({ block: "center" });
+    }
+  }, [loaded, focus]);
+
+  const focusClass = (id: string, base: string) => (id === focus ? `${base} focused` : base);
 
   return (
     <div className="stack">
@@ -19,7 +30,11 @@ export function LocationsPage() {
           <p className="muted">Start by adding the room that holds your racks.</p>
         )}
         {tree.data?.map((room) => (
-          <section key={room.id} className="card stack">
+          <section
+            key={room.id}
+            id={`room-${room.id}`}
+            className={focusClass(`room-${room.id}`, "card stack")}
+          >
             <h2 className="level-heading">
               <LevelIcon level="room" size={20} />
               <EditableName
@@ -32,7 +47,11 @@ export function LocationsPage() {
               />
             </h2>
             {room.racks.map((rack) => (
-              <div key={rack.id} className="rack stack">
+              <div
+                key={rack.id}
+                id={`rack-${rack.id}`}
+                className={focusClass(`rack-${rack.id}`, "rack stack")}
+              >
                 <h3 className="level-heading">
                   <LevelIcon level="rack" />
                   <EditableName
@@ -45,7 +64,12 @@ export function LocationsPage() {
                   />
                 </h3>
                 {rack.shelves.map((shelf) => (
-                  <ShelfSection key={shelf.id} shelf={shelf} onChange={reload} />
+                  <ShelfSection
+                    key={shelf.id}
+                    shelf={shelf}
+                    focused={focus === `shelf-${shelf.id}`}
+                    onChange={reload}
+                  />
                 ))}
                 <AddByName
                   label="New shelf ID"
@@ -83,10 +107,18 @@ export function LocationsPage() {
   );
 }
 
-function ShelfSection({ shelf, onChange }: { shelf: ShelfTree; onChange: () => void }) {
+function ShelfSection({
+  shelf,
+  focused,
+  onChange,
+}: {
+  shelf: ShelfTree;
+  focused: boolean;
+  onChange: () => void;
+}) {
   const [adding, setAdding] = useState(false);
   return (
-    <div className="shelf stack">
+    <div id={`shelf-${shelf.id}`} className={focused ? "shelf stack focused" : "shelf stack"}>
       <h4 className="level-heading">
         <LevelIcon level="shelf" />
         <EditableName

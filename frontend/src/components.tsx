@@ -430,17 +430,26 @@ export function LevelIcon({ level, size = 18 }: { level: Level; size?: number })
   );
 }
 
-/** A Box's resolved location: Room › Rack › Shelf, each marked with its level icon. */
-export function LocationTrail({ box }: { box: BoxSummary }) {
+/** URL of a Room, Rack, or Shelf on the Locations page, which scrolls to and highlights it. */
+export function locationUrl(level: Level, id: number): string {
+  return `/locations?focus=${level}-${id}`;
+}
+
+/**
+ * A Box's resolved location: Room › Rack › Shelf, each marked with its level icon.
+ * Each step links up the hierarchy to that location, unless `linked` is false
+ * (needed when the trail sits inside another link, which cannot nest).
+ */
+export function LocationTrail({ box, linked = true }: { box: BoxSummary; linked?: boolean }) {
   const { room, rack, shelf } = box.location;
-  const steps: [Level, string][] = [
-    ["room", room.name],
-    ["rack", rack.name],
-    ["shelf", shelf.name],
+  const steps: [Level, number, string][] = [
+    ["room", room.id, room.name],
+    ["rack", rack.id, rack.name],
+    ["shelf", shelf.id, shelf.name],
   ];
   return (
     <span className="trail">
-      {steps.map(([level, name], index) => (
+      {steps.map(([level, id, name], index) => (
         <span key={level} className="trail__step">
           {index > 0 && (
             <span className="trail__sep" aria-hidden="true">
@@ -448,7 +457,17 @@ export function LocationTrail({ box }: { box: BoxSummary }) {
             </span>
           )}
           <LevelIcon level={level} size={14} />
-          <span>{name}</span>
+          {linked ? (
+            <Link
+              className="trail__link"
+              to={locationUrl(level, id)}
+              aria-label={`${LEVEL_NAMES[level]} ${name}`}
+            >
+              {name}
+            </Link>
+          ) : (
+            <span>{name}</span>
+          )}
         </span>
       ))}
     </span>
