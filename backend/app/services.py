@@ -222,6 +222,7 @@ def item_out(item: Item, totals: tuple[Decimal, int] | None) -> ItemOut:
         id=item.id,
         name=item.name,
         manufacturer_part_number=item.manufacturer_part_number,
+        description=item.description,
         datasheet_url=item.datasheet_url,
         marketplace_links=[MarketplaceLinkOut.model_validate(m) for m in item.marketplace_links],
         category=CategoryOut.model_validate(item.category) if item.category else None,

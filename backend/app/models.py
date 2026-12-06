@@ -8,6 +8,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -41,6 +42,7 @@ class Item(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(200))
     manufacturer_part_number: Mapped[str | None] = mapped_column(String(120))
+    description: Mapped[str | None] = mapped_column(Text)
     datasheet_url: Mapped[str | None] = mapped_column(String(2048))
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))
     stock_unit_id: Mapped[int] = mapped_column(ForeignKey("stock_units.id"))

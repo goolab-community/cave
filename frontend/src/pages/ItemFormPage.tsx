@@ -58,6 +58,7 @@ function ItemForm({
 }) {
   const [name, setName] = useState(item?.name ?? "");
   const [mpn, setMpn] = useState(item?.manufacturer_part_number ?? "");
+  const [description, setDescription] = useState(item?.description ?? "");
   const [categoryId, setCategoryId] = useState(item?.category ? String(item.category.id) : "");
   const defaultUnit = units.find((unit) => !unit.continuous) ?? units[0];
   const [unitId, setUnitId] = useState(String(item?.stock_unit.id ?? defaultUnit?.id ?? ""));
@@ -117,6 +118,7 @@ function ItemForm({
     const payload: ItemInput = {
       name: name.trim(),
       manufacturer_part_number: mpn.trim() || null,
+      description: description.trim() || null,
       datasheet_url: datasheet.trim() || null,
       marketplace_links: links
         .filter((link) => link.url.trim())
@@ -168,6 +170,16 @@ function ItemForm({
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder="10 kΩ resistor 0805"
+          />
+        </label>
+        <label>
+          Description <span className="muted">(optional)</span>
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="What it is for, notes on use or sourcing"
           />
         </label>
         {newCategory === null ? (

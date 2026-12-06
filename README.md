@@ -79,7 +79,7 @@ React with TypeScript (Vite) and FastAPI run together under Docker Compose, with
 
 | Record            | What it owns                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
-| Item              | Catalogue identity, category, searchable name and aliases, technical specifications, stock unit, datasheet link, and up to three marketplace links |
+| Item              | Catalogue identity, category, searchable name and aliases, description, technical specifications, stock unit, datasheet link, and up to three marketplace links |
 | Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.                                                               |
 | Box               | Permanent ID used in its URL and QR code, editable label description, compartments, and current shelf                                               |
 | Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                                                                     |

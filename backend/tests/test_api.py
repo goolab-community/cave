@@ -440,3 +440,20 @@ def test_seed_data_satisfies_acceptance_search(session_factory, monkeypatch):
     assert len(results) == 1
     assert sorted(loc["box"]["code"] for loc in results[0]["locations"]) == ["B001", "B002"]
     assert Decimal(results[0]["item"]["total_quantity"]) == 584
+
+
+def test_item_description(lab):
+    unit = lab.unit()
+    item = lab.item("Part", unit["id"], description="  Pull-up for I²C.\nKeep near the MCU.  ")
+    assert item["description"] == "Pull-up for I²C.\nKeep near the MCU."
+    fetched = lab.client.get(f"/api/v1/items/{item['id']}").json()
+    assert fetched["description"] == item["description"]
+
+    # Blank or omitted clears it; overlong text is rejected.
+    response = lab.client.put(
+        f"/api/v1/items/{item['id']}",
+        json={"name": "Part", "stock_unit_id": unit["id"], "description": "   "},
+    )
+    assert response.json()["description"] is None
+    lab.item("Part", unit["id"], description="x" * 2001, status=422)
+    assert lab.item("Other", unit["id"])["description"] is None

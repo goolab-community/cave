@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ShortName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 OptionalText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 MAX_MARKETPLACE_LINKS = 3
 
@@ -91,6 +92,7 @@ class MarketplaceLinkOut(Schema):
 class ItemIn(Schema):
     name: Name
     manufacturer_part_number: OptionalText | None = None
+    description: Description | None = None
     datasheet_url: WebUrl | None = None
     marketplace_links: list[MarketplaceLinkIn] = Field(
         default_factory=list, max_length=MAX_MARKETPLACE_LINKS
@@ -105,6 +107,7 @@ class ItemOut(Schema):
     id: int
     name: str
     manufacturer_part_number: str | None
+    description: str | None
     datasheet_url: str | None
     marketplace_links: list[MarketplaceLinkOut]
     category: CategoryOut | None

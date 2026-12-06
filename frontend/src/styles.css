@@ -683,6 +683,12 @@ label.checkbox,
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 
+.item-description {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content 1fr;

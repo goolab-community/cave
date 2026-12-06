@@ -148,6 +148,7 @@ def _apply_item(db: Session, item: Item, payload: ItemIn) -> None:
 
     item.name = payload.name
     item.manufacturer_part_number = payload.manufacturer_part_number or None
+    item.description = payload.description or None
     item.datasheet_url = payload.datasheet_url or None
     item.category_id = payload.category_id
     item.stock_unit_id = payload.stock_unit_id

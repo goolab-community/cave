@@ -70,7 +70,8 @@ export function ItemPage({ id }: { id: string }) {
       </header>
       {action.error && <p className="notice notice--error">{action.error}</p>}
 
-      <section className="card">
+      <section className="card stack">
+        {data.description && <p className="item-description">{data.description}</p>}
         <dl className="facts">
           <dt>Total</dt>
           <dd className={hasStock(data.total_quantity) ? "" : "muted"}>

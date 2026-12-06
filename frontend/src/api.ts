@@ -38,6 +38,7 @@ export interface Item {
   id: number;
   name: string;
   manufacturer_part_number: string | null;
+  description: string | null;
   datasheet_url: string | null;
   marketplace_links: MarketplaceLink[];
   category: Category | null;
@@ -146,6 +147,7 @@ export interface RoomTree extends Room {
 export interface ItemInput {
   name: string;
   manufacturer_part_number: string | null;
+  description: string | null;
   datasheet_url: string | null;
   marketplace_links: MarketplaceLink[];
   category_id: number | null;
