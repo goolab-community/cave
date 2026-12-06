@@ -610,3 +610,24 @@ label.checkbox,
     grid-column: auto;
   }
 }
+
+/* Compartments on the Box page */
+
+.compartments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.compartment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.compartment > button {
+  font-size: 0.8rem;
+}

@@ -174,6 +174,40 @@ def test_duplicate_placement_is_rejected_but_compartments_are_independent(lab):
     )
 
 
+def test_compartments_can_be_renamed_and_unused_ones_removed(lab):
+    unit = lab.unit()
+    box = lab.box(lab.shelf()["id"])
+    other_box = lab.box(box["location"]["shelf"]["id"])
+    base = f"/api/v1/boxes/{box['code']}/compartments"
+    c1 = lab.post(f"/boxes/{box['code']}/compartments", {"name": "C1"})
+    c2 = lab.post(f"/boxes/{box['code']}/compartments", {"name": "C2"})
+    spare = lab.post(f"/boxes/{box['code']}/compartments", {"name": "C9"})
+    entry = lab.place(lab.item("Widget", unit["id"])["id"], box["id"], 5, compartment_id=c1["id"])
+
+    # Renaming keeps the placement, which references the Compartment by id.
+    response = lab.client.patch(f"{base}/{c1['id']}", json={"name": "c4"})
+    assert response.status_code == 200
+    assert response.json() == {"id": c1["id"], "name": "C4"}
+    contents = lab.client.get(f"/api/v1/boxes/{box['code']}").json()["contents"]
+    assert [(e["id"], e["compartment"]["name"]) for e in contents] == [(entry["id"], "C4")]
+
+    assert lab.client.patch(f"{base}/{c2['id']}", json={"name": "C4"}).status_code == 409
+    assert lab.client.patch(f"{base}/{c2['id']}", json={"name": " "}).status_code == 422
+
+    # Only Compartments that never held stock can be removed, even at zero quantity.
+    lab.adjust(entry["id"], -5)
+    assert lab.client.delete(f"{base}/{c1['id']}").status_code == 409
+    assert lab.client.delete(f"{base}/{spare['id']}").status_code == 204
+    compartments = lab.client.get(f"/api/v1/boxes/{box['code']}").json()["compartments"]
+    assert [c["name"] for c in compartments] == ["C2", "C4"]
+
+    # A Compartment is addressed through its own Box.
+    other = f"/api/v1/boxes/{other_box['code']}/compartments/{c2['id']}"
+    assert lab.client.patch(other, json={"name": "X"}).status_code == 404
+    assert lab.client.delete(other).status_code == 404
+    assert lab.client.delete(f"{base}/{spare['id']}").status_code == 404
+
+
 def test_box_ids_are_generated_unique_and_permanent(lab):
     shelf = lab.shelf()
     assert lab.box(shelf["id"])["code"] == "B001"

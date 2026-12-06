@@ -1,7 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
 
-import { api, type BoxDetail, type RoomTree, type StockEntry, useApi } from "../api";
-import { AddByName, AdjustStock, Status, useAction } from "../components";
+import {
+  api,
+  type BoxDetail,
+  type Compartment,
+  type RoomTree,
+  type StockEntry,
+  useApi,
+} from "../api";
+import { AddByName, AdjustStock, EditableName, Status, useAction } from "../components";
 import { formatQuantity, hasStock, shelfPath, specSummary } from "../format";
 import { Link, useLocation } from "../router";
 
@@ -96,7 +103,17 @@ export function BoxPage({ code }: { code: string }) {
         {data.compartments.length === 0 ? (
           <p className="muted small">None. Add compartments if the Box is subdivided.</p>
         ) : (
-          <p>{data.compartments.map((c) => c.name).join(", ")}</p>
+          <ul className="compartments">
+            {data.compartments.map((compartment) => (
+              <CompartmentRow
+                key={compartment.id}
+                boxCode={data.code}
+                compartment={compartment}
+                inUse={data.contents.some((e) => e.compartment?.id === compartment.id)}
+                onChange={box.reload}
+              />
+            ))}
+          </ul>
         )}
         <AddByName
           label="New compartment"
@@ -108,6 +125,53 @@ export function BoxPage({ code }: { code: string }) {
         />
       </section>
     </article>
+  );
+}
+
+function CompartmentRow({
+  boxCode,
+  compartment,
+  inUse,
+  onChange,
+}: {
+  boxCode: string;
+  compartment: Compartment;
+  inUse: boolean;
+  onChange: () => void;
+}) {
+  const path = `/boxes/${encodeURIComponent(boxCode)}/compartments/${compartment.id}`;
+  const action = useAction();
+  return (
+    <li className="compartment">
+      <EditableName
+        label="compartment"
+        value={compartment.name}
+        onSave={async (name) => {
+          await api.patch(path, { name });
+          onChange();
+        }}
+      />
+      {inUse ? (
+        <span className="muted small">holds stock</span>
+      ) : (
+        <button
+          type="button"
+          className="link"
+          aria-label={`Remove compartment ${compartment.name}`}
+          disabled={action.pending}
+          onClick={() => {
+            if (!window.confirm(`Remove compartment ${compartment.name} from ${boxCode}?`)) return;
+            void action.run(async () => {
+              await api.delete(path);
+              onChange();
+            });
+          }}
+        >
+          Remove
+        </button>
+      )}
+      {action.error && <span className="notice notice--error">{action.error}</span>}
+    </li>
   );
 }
 

@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -222,3 +222,37 @@ def create_compartment(code: str, payload: CompartmentIn, db: Session = Depends(
     db.add(compartment)
     _commit_unique(db, "Compartment already exists in this Box")
     return compartment
+
+
+def _load_compartment(db: Session, code: str, compartment_id: int) -> Compartment:
+    box = load_box(db, code)
+    compartment = db.get(Compartment, compartment_id)
+    if not compartment or compartment.box_id != box.id:
+        raise not_found("Compartment")
+    return compartment
+
+
+@router.patch("/boxes/{code}/compartments/{compartment_id}", response_model=CompartmentOut)
+def rename_compartment(
+    code: str, compartment_id: int, payload: CompartmentIn, db: Session = Depends(get_db)
+):
+    """Rename a Compartment; its Stock Entries follow because they reference it by id."""
+    compartment = _load_compartment(db, code, compartment_id)
+    compartment.name = payload.name.upper()
+    _commit_unique(db, "Compartment already exists in this Box")
+    return compartment
+
+
+@router.delete("/boxes/{code}/compartments/{compartment_id}", status_code=204)
+def delete_compartment(code: str, compartment_id: int, db: Session = Depends(get_db)):
+    """Delete a Compartment that has never held stock.
+
+    A Stock Entry keeps its adjustment history, so a Compartment that has one,
+    even with zero quantity, cannot be removed.
+    """
+    compartment = _load_compartment(db, code, compartment_id)
+    if db.scalar(select(exists().where(StockEntry.compartment_id == compartment.id))):
+        raise conflict(f"Compartment {compartment.name} has Stock Entries; it cannot be removed")
+    db.delete(compartment)
+    db.commit()
+    return Response(status_code=204)
