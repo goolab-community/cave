@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 
 import { api, type Box, type RoomTree, type ShelfTree, useApi } from "../api";
-import { AddByName, EditableName, Status, useAction } from "../components";
+import { AddByName, EditableName, LevelIcon, Status, useAction } from "../components";
 import { Link } from "../router";
 
 /** Room, Rack, Shelf, and Box administration. */
@@ -20,7 +20,8 @@ export function LocationsPage() {
         )}
         {tree.data?.map((room) => (
           <section key={room.id} className="card stack">
-            <h2>
+            <h2 className="level-heading">
+              <LevelIcon level="room" size={20} />
               <EditableName
                 label="room"
                 value={room.name}
@@ -32,8 +33,8 @@ export function LocationsPage() {
             </h2>
             {room.racks.map((rack) => (
               <div key={rack.id} className="rack stack">
-                <h3>
-                  Rack{" "}
+                <h3 className="level-heading">
+                  <LevelIcon level="rack" />
                   <EditableName
                     label="rack"
                     value={rack.name}
@@ -86,8 +87,8 @@ function ShelfSection({ shelf, onChange }: { shelf: ShelfTree; onChange: () => v
   const [adding, setAdding] = useState(false);
   return (
     <div className="shelf stack">
-      <h4>
-        Shelf{" "}
+      <h4 className="level-heading">
+        <LevelIcon level="shelf" />
         <EditableName
           label="shelf"
           value={shelf.name}

@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import {
   api,
   type Box,
+  type BoxSummary,
   type ItemDetail,
   type RoomTree,
   type StockEntry,
@@ -274,17 +275,14 @@ export function EditableName({
     return (
       <span className="editable">
         <span>{value}</span>
-        <button
-          type="button"
-          className="link"
-          aria-label={`Rename ${label} ${value}`}
+        <IconButton
+          icon="edit"
+          label={`Rename ${label} ${value}`}
           onClick={() => {
             setDraft(value);
             setEditing(true);
           }}
-        >
-          Rename
-        </button>
+        />
       </span>
     );
 
@@ -370,7 +368,92 @@ const ICONS = {
       <path d="M10 11v6M14 11v6" />
     </>
   ),
+  // A building: Room.
+  room: (
+    <>
+      <path d="M3 21h18" />
+      <path d="M5 21V9l7-5 7 5v12" />
+      <path d="M10 21v-5h4v5" />
+    </>
+  ),
+  // A shelving unit: Rack.
+  rack: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="1" />
+      <path d="M5 9h14M5 15h14" />
+    </>
+  ),
+  // A single plank on brackets: Shelf.
+  shelf: (
+    <>
+      <rect x="3" y="8" width="18" height="4" rx="1" />
+      <path d="M6 12v6M18 12v6" />
+    </>
+  ),
 };
+
+type IconName = keyof typeof ICONS;
+
+function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+export type Level = "room" | "rack" | "shelf";
+
+const LEVEL_NAMES: Record<Level, string> = { room: "Room", rack: "Rack", shelf: "Shelf" };
+
+/** Marks what kind of location a name refers to; the level shows as a tooltip. */
+export function LevelIcon({ level, size = 18 }: { level: Level; size?: number }) {
+  return (
+    <span
+      className="level-icon"
+      role="img"
+      aria-label={LEVEL_NAMES[level]}
+      data-tooltip={LEVEL_NAMES[level]}
+    >
+      <Icon name={level} size={size} />
+    </span>
+  );
+}
+
+/** A Box's resolved location: Room › Rack › Shelf, each marked with its level icon. */
+export function LocationTrail({ box }: { box: BoxSummary }) {
+  const { room, rack, shelf } = box.location;
+  const steps: [Level, string][] = [
+    ["room", room.name],
+    ["rack", rack.name],
+    ["shelf", shelf.name],
+  ];
+  return (
+    <span className="trail">
+      {steps.map(([level, name], index) => (
+        <span key={level} className="trail__step">
+          {index > 0 && (
+            <span className="trail__sep" aria-hidden="true">
+              ›
+            </span>
+          )}
+          <LevelIcon level={level} size={14} />
+          <span>{name}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * A square button showing only an icon; its label appears as a tooltip on hover
@@ -385,7 +468,7 @@ export function IconButton({
   disabled,
   onClick,
 }: {
-  icon: keyof typeof ICONS;
+  icon: IconName;
   label: string;
   tone?: "default" | "danger";
   unavailable?: boolean;
@@ -402,19 +485,7 @@ export function IconButton({
       disabled={disabled}
       onClick={unavailable ? undefined : onClick}
     >
-      <svg
-        viewBox="0 0 24 24"
-        width="20"
-        height="20"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        {ICONS[icon]}
-      </svg>
+      <Icon name={icon} />
     </button>
   );
 }

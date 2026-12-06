@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect } from "react";
 
 import { api, type ItemDetail, type StockEntry, useApi } from "../api";
-import { AdjustStock, AssignStock, Status, useAction } from "../components";
-import { boxLabel, formatQuantity, hasStock, linkHost, shelfPath } from "../format";
+import { AdjustStock, AssignStock, LocationTrail, Status, useAction } from "../components";
+import { boxLabel, formatQuantity, hasStock, linkHost } from "../format";
 import { Link, navigate } from "../router";
 
 export function ItemPage({ id }: { id: string }) {
@@ -135,7 +135,7 @@ export function ItemPage({ id }: { id: string }) {
                 <span className="placement__qty">{formatQuantity(entry.quantity, unit)}</span>
               </div>
               <p className="muted small">
-                {shelfPath(entry.box)}
+                <LocationTrail box={entry.box} />
                 {entry.box.description && ` · ${entry.box.description}`}
               </p>
               <AdjustStock entry={entry} unit={unit} onChange={replacePlacement} />

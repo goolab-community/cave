@@ -1,8 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { type SearchResult, useApi } from "../api";
-import { Status } from "../components";
-import { boxLabel, formatQuantity, hasStock, shelfPath, specSummary } from "../format";
+import { LocationTrail, Status } from "../components";
+import { boxLabel, formatQuantity, hasStock, specSummary } from "../format";
 import { Link, navigate, useLocation } from "../router";
 
 export function SearchPage() {
@@ -95,7 +95,7 @@ function ResultCard({ result }: { result: SearchResult }) {
                 >
                   <span className="location__box">{boxLabel(entry.box, entry.compartment)}</span>
                   <span className="location__path">
-                    {shelfPath(entry.box)}
+                    <LocationTrail box={entry.box} />
                     {entry.box.description && ` · ${entry.box.description}`}
                   </span>
                   <span className="location__qty">

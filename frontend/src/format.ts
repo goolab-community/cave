@@ -8,12 +8,6 @@ export function hasStock(quantity: Quantity): boolean {
   return Number(quantity) > 0;
 }
 
-/** "Main lab › R1 › S1" */
-export function shelfPath(box: BoxSummary): string {
-  const { room, rack, shelf } = box.location;
-  return `${room.name} › ${rack.name} › ${shelf.name}`;
-}
-
 /** "B017 · C4" */
 export function boxLabel(box: BoxSummary, compartment?: Compartment | null): string {
   return compartment ? `${box.code} · ${compartment.name}` : box.code;

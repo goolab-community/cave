@@ -8,8 +8,15 @@ import {
   type StockEntry,
   useApi,
 } from "../api";
-import { AddByName, AdjustStock, IconButton, Status, useAction } from "../components";
-import { formatQuantity, hasStock, shelfPath, specSummary } from "../format";
+import {
+  AddByName,
+  AdjustStock,
+  IconButton,
+  LocationTrail,
+  Status,
+  useAction,
+} from "../components";
+import { formatQuantity, hasStock, specSummary } from "../format";
 import { Link, useLocation } from "../router";
 
 export function BoxPage({ code }: { code: string }) {
@@ -38,7 +45,9 @@ export function BoxPage({ code }: { code: string }) {
     <article className="stack">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{shelfPath(data)}</p>
+          <p className="eyebrow">
+            <LocationTrail box={data} />
+          </p>
           <h1>
             <span className="box-code">{data.code}</span> {data.description}
           </h1>

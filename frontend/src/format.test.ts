@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { BoxSummary, StockUnit } from "./api";
-import {
-  boxLabel,
-  hasStock,
-  isWebUrl,
-  linkHost,
-  quantityError,
-  shelfPath,
-  specSummary,
-} from "./format";
+import { boxLabel, hasStock, isWebUrl, linkHost, quantityError, specSummary } from "./format";
 
 const pieces: StockUnit = { id: 1, code: "pcs", name: "Pieces", continuous: false };
 const metres: StockUnit = { id: 2, code: "m", name: "Metres", continuous: true };
@@ -50,8 +42,7 @@ describe("quantityError", () => {
 });
 
 describe("location formatting", () => {
-  it("describes the shelf path and box", () => {
-    expect(shelfPath(box)).toBe("Main lab › R2 › S3");
+  it("labels a box and compartment", () => {
     expect(boxLabel(box, { id: 4, name: "C4" })).toBe("B017 · C4");
     expect(boxLabel(box)).toBe("B017");
   });
