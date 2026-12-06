@@ -4,6 +4,12 @@ A responsive web application for cataloguing electronic components, tools, and m
 
 **Project status** — Milestone 1 implemented and awaiting lab acceptance. The milestones below define the implementation and how to verify each release in the lab.
 
+Beyond Milestone 1, the app can also:
+
+- store a datasheet link and up to three named marketplace links on each Item;
+- rename and remove Compartments, remove Categories (their Items become Uncategorised, after a warning that lists them), and remove and restore Boxes;
+- mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page.
+
 ## Running it
 
 Requires Docker with the Compose plugin and `make`. Your user must be able to run `docker` without `sudo`. On Linux, add yourself to the `docker` group once, then log out and back in:
@@ -23,7 +29,7 @@ make run       # start the API and web UI; Ctrl+C to stop
 Then open:
 
 - Web UI: http://localhost:5173
-- From a phone on the same network: `http://<this-computer's-IP-or-hostname>:5173`
+- From a phone on the same network: `http://<this-computer's-IP-or-hostname>:5173`. The web server listens on all interfaces and accepts any hostname. If a firewall such as ufw is active, allow port 5173 from the local network.
 - API docs: http://localhost:8000/docs
 
 To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
@@ -73,9 +79,11 @@ React with TypeScript (Vite) and FastAPI run together under Docker Compose, with
 
 | Record            | What it owns                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
-| Item              | Catalogue identity, category, searchable name and aliases, technical specifications, and stock unit |
-| Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.              |
-| Box               | Permanent ID used in its URL and QR code, editable label description, and current shelf             |
-| Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                    |
+| Item              | Catalogue identity, category, searchable name and aliases, technical specifications, stock unit, datasheet link, and up to three marketplace links |
+| Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.                                                               |
+| Box               | Permanent ID used in its URL and QR code, editable label description, compartments, and current shelf                                               |
+| Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                                                                     |
 
 Keep the quantity on the stock entry so using parts from one box changes only that box. Calculate the catalogue total by summing entries for the same item. Apply each adjustment atomically in the database and reject withdrawals larger than the available quantity. Store rack coordinates once and derive each box's displayed location through its shelf. This keeps both search results and printed labels useful as the lab is rearranged.
+
+A box is never deleted, because its ID is printed on its label. Removing an empty box retires it instead: it leaves locations and search, keeps its ID and history, and an old label still opens a page that says it was removed and offers Restore. Its ID is never given to another box.

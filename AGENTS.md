@@ -2,8 +2,8 @@
 
 ## Project status
 
-- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`.
-- **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, and receive/use from the Box page exist; printable QR labels and a persistent lab hostname do not.
+- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; Category, Compartment, and Box removal; level icons and clickable location trails.
+- **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, receive/use from the Box page, and Box removal/restore exist; printable QR labels and a persistent lab hostname do not.
 - **Milestone 3 (room plan)**: not started. `Rack` and `Room` have no coordinates, origin, or axes yet.
 
 `README.md` is the source of requirements, milestones, and acceptance tests. `docs/IMPLEMENTATION_PLAN.md` holds the milestone breakdown, `docs/DEVELOPMENT.md` the commands and a code map, `GLOSSARY.md` the canonical domain terms, and `docs/adr/` the architectural decisions.
@@ -20,7 +20,9 @@ Use the terminology in `README.md` and `GLOSSARY.md`:
 
 - **Item**: catalogue identity, category, aliases, specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
 - **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates (Milestone 3).
-- **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, and current Shelf.
+- **Category**: a maintained list; an Item has at most one.
+- **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, current Shelf, and `removed_at` when it is a Removed Box.
+- **Compartment**: a named slot in one Box (uppercase name, unique within the Box); one Compartment can hold several Items.
 - **Stock entry**: Item, Box, optional Compartment, and quantity in the Item's stock unit. Every change is recorded as a **Stock Adjustment**.
 
 Preserve these invariants:
@@ -33,7 +35,9 @@ Preserve these invariants:
 - Archive Items that have stock or adjustment history instead of deleting them.
 - Derive a Box's resolved location through Shelf and Rack; store Rack coordinates once.
 - Never change a Box's permanent ID or printed URL (`/boxes/<Box ID>`) when it moves or its contents change.
-- Never delete a Box or reuse its ID. Removing a Box sets `removed_at` (only when it holds no stock); a removed Box rejects changes until restored. A Box ID can be set manually only at creation, and only if unused.
+- Never delete a Box or reuse its ID. Removing a Box sets `removed_at` (only when it holds no stock); a removed Box is hidden from the location tree, pickers, search, and Item placements, and rejects changes until restored. A Box ID can be set manually only at creation, and only if unused.
+- A Compartment can be renamed freely (placements reference it by id) but removed only if no Stock entry has ever used it, so adjustment history is never lost.
+- Deleting a Category never deletes Items; its Items become Uncategorised. Warn with the usage list (`GET /categories/{id}/usage`) first.
 
 ## Implementation conventions
 
@@ -43,6 +47,16 @@ Preserve these invariants:
 - Keep the desktop and phone workflows usable against the same API and database.
 - Record significant domain terms in `GLOSSARY.md` only when they are stable enough to need canonical definitions.
 - Use `docs/adr/` only for significant, hard-to-reverse architectural decisions with real trade-offs.
+
+## UI conventions
+
+Keep new screens consistent with the shared pieces in `frontend/src/components.tsx` and `frontend/src/styles.css`:
+
+- Row actions (rename, remove) are `IconButton`s on the right of the row, with the label as tooltip and accessible name. When an action is not allowed, keep it visible with `unavailable` and a tooltip saying why, rather than hiding it.
+- Mark Room, Rack, and Shelf names with `LevelIcon`, and show a Box's location with `LocationTrail`; its steps link to `/locations?focus=<level>-<id>`. Pass `linked={false}` inside another link, because links cannot nest.
+- Confirm destructive actions inline next to the record (warning notice plus buttons), listing what is affected, rather than only a browser dialog.
+- Offer "+ New …" inside the relevant dropdown instead of a separate add field.
+- Tooltips come from any element's `data-tooltip`. Buttons have hover, press, and focus feedback that respects reduced motion.
 
 ## Validation
 
