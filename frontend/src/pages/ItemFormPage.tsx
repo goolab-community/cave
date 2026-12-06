@@ -25,8 +25,11 @@ export function ItemFormPage({ id }: { id?: string }) {
   const units = useApi<StockUnit[]>("/stock-units");
 
   if (id && !existing.data) return <Status loading={existing.loading} error={existing.error} />;
+  // Only the first load replaces the form: reloading after "+ New category…" or
+  // "Add a stock unit" must keep the form mounted, or everything typed is lost.
+  const loaded = Boolean(categories.data && units.data);
   return (
-    <Status loading={categories.loading || units.loading} error={categories.error ?? units.error}>
+    <Status loading={!loaded} error={loaded ? undefined : (categories.error ?? units.error)}>
       {categories.data && units.data && (
         <ItemForm
           item={existing.data}
