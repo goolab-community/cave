@@ -296,6 +296,7 @@ def test_category_usage_and_removal_uncategorises_items(lab):
     assert lab.client.get(f"/api/v1/categories/{unused['id']}/usage").json() == {
         "total": 0,
         "items": [],
+        "subcategories": [],
     }
 
     assert lab.client.delete(f"/api/v1/categories/{resistors['id']}").status_code == 204
@@ -306,6 +307,125 @@ def test_category_usage_and_removal_uncategorises_items(lab):
 
     assert lab.client.delete(f"/api/v1/categories/{resistors['id']}").status_code == 404
     assert lab.client.get(f"/api/v1/categories/{resistors['id']}/usage").status_code == 404
+
+
+def _categories(lab):
+    return [(c["path"], c["parent_id"]) for c in lab.client.get("/api/v1/categories").json()]
+
+
+def _move(lab, category, parent, status=200, **changes):
+    response = lab.client.patch(
+        f"/api/v1/categories/{category['id']}",
+        json={"parent_id": parent["id"] if parent else None, **changes},
+    )
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def test_categories_form_a_tree_at_most_three_levels_deep(lab):
+    passives = lab.post("/categories", {"name": "Passives"})
+    resistors = lab.post("/categories", {"name": "Resistors", "parent_id": passives["id"]})
+    smd = lab.post("/categories", {"name": "SMD", "parent_id": resistors["id"]})
+    assert smd["path"] == ["Passives", "Resistors", "SMD"]
+    assert smd["parent_id"] == resistors["id"]
+    lab.post("/categories", {"name": "0805", "parent_id": smd["id"]}, status=422)
+    lab.post("/categories", {"name": "Orphan", "parent_id": 9999}, status=422)
+
+    capacitors = lab.post("/categories", {"name": "Capacitors", "parent_id": passives["id"]})
+    tools = lab.post("/categories", {"name": "Tools"})
+    # Tree order: parents before children, siblings by name.
+    assert _categories(lab) == [
+        (["Passives"], None),
+        (["Passives", "Capacitors"], passives["id"]),
+        (["Passives", "Resistors"], passives["id"]),
+        (["Passives", "Resistors", "SMD"], resistors["id"]),
+        (["Tools"], None),
+    ]
+
+    # Moving keeps the whole subtree within three levels.
+    _move(lab, resistors, capacitors, status=422)
+    _move(lab, tools, smd, status=422)
+    assert _move(lab, tools, resistors)["path"] == ["Passives", "Resistors", "Tools"]
+    assert _move(lab, tools, None)["path"] == ["Tools"]
+    # A Category cannot move inside itself or its own subtree.
+    _move(lab, passives, passives, status=422)
+    _move(lab, passives, smd, status=422)
+    # Renaming alone keeps the parent.
+    response = lab.client.patch(f"/api/v1/categories/{smd['id']}", json={"name": "Surface mount"})
+    assert response.json()["path"] == ["Passives", "Resistors", "Surface mount"]
+
+
+def test_category_names_are_unique_among_siblings_and_along_a_branch(lab):
+    passives = lab.post("/categories", {"name": "Passives"})
+    resistors = lab.post("/categories", {"name": "Resistors", "parent_id": passives["id"]})
+    capacitors = lab.post("/categories", {"name": "Capacitors", "parent_id": passives["id"]})
+    smd = lab.post("/categories", {"name": "SMD", "parent_id": resistors["id"]})
+
+    # Siblings: case-insensitive, at the top level too.
+    lab.post("/categories", {"name": "passives"}, status=409)
+    lab.post("/categories", {"name": "RESISTORS", "parent_id": passives["id"]}, status=409)
+    rename = lab.client.patch(f"/api/v1/categories/{capacitors['id']}", json={"name": "resistors"})
+    assert rename.status_code == 409
+    # The same name is fine under different parents...
+    lab.post("/categories", {"name": "SMD", "parent_id": capacitors["id"]})
+    # ...but never repeated along one branch, above or below.
+    lab.post("/categories", {"name": "Passives", "parent_id": resistors["id"]}, status=409)
+    rename = lab.client.patch(f"/api/v1/categories/{passives['id']}", json={"name": "smd"})
+    assert rename.status_code == 409
+    # Moving checks the moved subtree against its new ancestors and siblings.
+    kits = lab.post("/categories", {"name": "Kits"})
+    lab.post("/categories", {"name": "Passives", "parent_id": kits["id"]})
+    _move(lab, kits, passives, status=409)
+    _move(lab, smd, capacitors, status=409)
+    assert _move(lab, smd, None)["path"] == ["SMD"]
+
+
+def test_category_filter_search_and_removal_follow_the_tree(lab):
+    unit = lab.unit()
+    passives = lab.post("/categories", {"name": "Passives"})
+    resistors = lab.post("/categories", {"name": "Resistors", "parent_id": passives["id"]})
+    smd = lab.post("/categories", {"name": "SMD", "parent_id": resistors["id"]})
+    tools = lab.post("/categories", {"name": "Tools"})
+    loose = lab.item("Loose passive", unit["id"], category_id=passives["id"])
+    chip = lab.item("10k chip", unit["id"], category_id=smd["id"])
+    lab.item("Tweezers", unit["id"], category_id=tools["id"])
+
+    def filtered(category):
+        page = lab.client.get("/api/v1/items", params={"category_id": category["id"]}).json()
+        return [i["name"] for i in page["items"]]
+
+    # A Category's Items include its subcategories' Items.
+    assert filtered(passives) == ["10k chip", "Loose passive"]
+    assert filtered(resistors) == ["10k chip"]
+    assert lab.client.get(f"/api/v1/items/{chip['id']}").json()["category"]["path"] == [
+        "Passives",
+        "Resistors",
+        "SMD",
+    ]
+    assert [r["item"]["id"] for r in lab.search("passives 10k")] == [chip["id"]]
+
+    usage = lab.client.get(f"/api/v1/categories/{passives['id']}/usage").json()
+    assert usage["total"] == 1
+    assert [c["name"] for c in usage["subcategories"]] == ["Resistors"]
+
+    # Removing a Category moves its subcategories up; its own Items become Uncategorised.
+    assert lab.client.delete(f"/api/v1/categories/{passives['id']}").status_code == 204
+    assert _categories(lab) == [
+        (["Resistors"], None),
+        (["Resistors", "SMD"], resistors["id"]),
+        (["Tools"], None),
+    ]
+    assert lab.client.get(f"/api/v1/items/{loose['id']}").json()["category"] is None
+    assert lab.client.get(f"/api/v1/items/{chip['id']}").json()["category"]["path"] == [
+        "Resistors",
+        "SMD",
+    ]
+
+    # Rejected when a subcategory would land next to a sibling with the same name.
+    lab.post("/categories", {"name": "smd"})
+    response = lab.client.delete(f"/api/v1/categories/{resistors['id']}")
+    assert response.status_code == 409
+    assert "SMD" in response.json()["detail"]
 
 
 def test_items_are_editable_and_paginated(lab):

@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 
 import { api, type Category, type CategoryUsage, type ItemPage, useApi } from "../api";
 import { AddByName, EditableName, IconButton, Status, useAction } from "../components";
-import { formatQuantity, hasStock, specSummary } from "../format";
+import {
+  MAX_CATEGORY_DEPTH,
+  categoryLabel,
+  categoryParentChoices,
+  formatQuantity,
+  hasStock,
+  specSummary,
+} from "../format";
 import { Link, navigate, useLocation } from "../router";
 
 const PAGE_SIZE = 25;
@@ -58,7 +65,7 @@ export function CataloguePage() {
             <option value="">All categories</option>
             {categories.data?.map((category) => (
               <option key={category.id} value={category.id}>
-                {category.name}
+                {categoryLabel(category)}
               </option>
             ))}
           </select>
@@ -87,7 +94,7 @@ export function CataloguePage() {
                   {item.archived && <span className="badge">Archived</span>}
                 </span>
                 <span className="small muted">
-                  {[item.category?.name, specSummary(item.specifications)]
+                  {[item.category && categoryLabel(item.category), specSummary(item.specifications)]
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
@@ -133,6 +140,7 @@ export function CataloguePage() {
               <CategoryRow
                 key={category.id}
                 category={category}
+                categories={categories.data ?? []}
                 onChange={() => {
                   categories.reload();
                   items.reload();
@@ -146,7 +154,7 @@ export function CataloguePage() {
             ))}
           </ul>
           <AddByName
-            label="New category"
+            label="New top-level category"
             onAdd={async (name) => {
               await api.post("/categories", { name });
               categories.reload();
@@ -158,27 +166,38 @@ export function CataloguePage() {
   );
 }
 
+type CategoryMode = "add" | "move" | "remove" | null;
+
 function CategoryRow({
   category,
+  categories,
   onChange,
   onRemoved,
 }: {
   category: Category;
+  categories: Category[];
   onChange: () => void;
   onRemoved: () => void;
 }) {
-  // Set while the removal warning is open.
+  const [mode, setMode] = useState<CategoryMode>(null);
+  // Loaded when the removal warning opens.
   const [usage, setUsage] = useState<CategoryUsage | null>(null);
   const action = useAction();
   const path = `/categories/${category.id}`;
+  const depth = category.path.length;
+  const parent = categories.find((c) => c.id === category.parent_id);
 
-  function cancel() {
+  function close() {
+    setMode(null);
     setUsage(null);
     action.setError(undefined);
   }
 
   return (
-    <li className="category">
+    <li
+      className={depth > 1 ? "category category--nested" : "category"}
+      style={{ "--depth": depth - 1 } as CSSProperties}
+    >
       <div className="category__row">
         <EditableName
           label="category"
@@ -188,27 +207,73 @@ function CategoryRow({
             onChange();
           }}
         />
-        {!usage && (
-          <IconButton
-            icon="trash"
-            tone="danger"
-            label={`Remove category ${category.name}`}
-            disabled={action.pending}
-            onClick={() =>
-              void action.run(async () => setUsage(await api.get<CategoryUsage>(`${path}/usage`)))
-            }
-          />
+        {mode === null && (
+          <>
+            <IconButton
+              icon="plus"
+              label={
+                depth >= MAX_CATEGORY_DEPTH
+                  ? `Categories can be at most ${MAX_CATEGORY_DEPTH} levels deep`
+                  : `Add subcategory to ${category.name}`
+              }
+              unavailable={depth >= MAX_CATEGORY_DEPTH}
+              onClick={() => setMode("add")}
+            />
+            <IconButton
+              icon="move"
+              label={`Move category ${category.name}`}
+              onClick={() => setMode("move")}
+            />
+            <IconButton
+              icon="trash"
+              tone="danger"
+              label={`Remove category ${category.name}`}
+              disabled={action.pending}
+              onClick={() =>
+                void action.run(async () => {
+                  setUsage(await api.get<CategoryUsage>(`${path}/usage`));
+                  setMode("remove");
+                })
+              }
+            />
+          </>
         )}
       </div>
-      {usage && (
+      {mode === "add" && (
+        <AddByName
+          label={`New subcategory of ${category.name}`}
+          onAdd={async (name) => {
+            await api.post("/categories", { name, parent_id: category.id });
+            close();
+            onChange();
+          }}
+          onCancel={close}
+        />
+      )}
+      {mode === "move" && (
+        <MoveCategory
+          category={category}
+          categories={categories}
+          onMoved={() => {
+            close();
+            onChange();
+          }}
+          onCancel={close}
+        />
+      )}
+      {mode === "remove" && usage && (
         <div
-          className={usage.total ? "notice notice--warning stack" : "notice stack"}
+          className={
+            usage.total || usage.subcategories.length
+              ? "notice notice--warning stack"
+              : "notice stack"
+          }
           role="alertdialog"
           aria-label={`Remove category ${category.name}`}
         >
           {usage.total === 0 ? (
             <p>
-              Remove <strong>{category.name}</strong>? No Items use it.
+              Remove <strong>{category.name}</strong>? No Items use it directly.
             </p>
           ) : (
             <>
@@ -235,6 +300,15 @@ function CategoryRow({
               )}
             </>
           )}
+          {usage.subcategories.length > 0 && (
+            <p>
+              Its {usage.subcategories.length === 1 ? "subcategory" : "subcategories"}{" "}
+              <strong>{usage.subcategories.map((c) => c.name).join(", ")}</strong>{" "}
+              {usage.subcategories.length === 1 ? "moves" : "move"} up to{" "}
+              {parent ? <strong>{categoryLabel(parent)}</strong> : "the top level"}, keeping{" "}
+              {usage.subcategories.length === 1 ? "its" : "their"} Items.
+            </p>
+          )}
           {action.error && (
             <p className="notice notice--error" role="alert">
               {action.error}
@@ -249,24 +323,82 @@ function CategoryRow({
               onClick={() =>
                 void action.run(async () => {
                   await api.delete(path);
-                  setUsage(null);
+                  close();
                   onRemoved();
                 })
               }
             >
-              {usage.total ? "Remove anyway" : "Remove"}
+              {usage.total || usage.subcategories.length ? "Remove anyway" : "Remove"}
             </button>
-            <button type="button" className="secondary" onClick={cancel}>
+            <button type="button" className="secondary" onClick={close}>
               Cancel
             </button>
           </div>
         </div>
       )}
-      {!usage && action.error && (
+      {mode !== "remove" && action.error && (
         <p className="notice notice--error" role="alert">
           {action.error}
         </p>
       )}
     </li>
+  );
+}
+
+const TOP_LEVEL = "";
+
+/** Picks a new parent for a Category; only positions within the depth limit are offered. */
+function MoveCategory({
+  category,
+  categories,
+  onMoved,
+  onCancel,
+}: {
+  category: Category;
+  categories: Category[];
+  onMoved: () => void;
+  onCancel: () => void;
+}) {
+  const [target, setTarget] = useState(category.parent_id ? String(category.parent_id) : TOP_LEVEL);
+  const action = useAction();
+  const choices = categoryParentChoices(categories, category);
+
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void action.run(async () => {
+          await api.patch(`/categories/${category.id}`, {
+            parent_id: target === TOP_LEVEL ? null : Number(target),
+          });
+          onMoved();
+        });
+      }}
+    >
+      <select
+        aria-label={`Move ${category.name} under`}
+        value={target}
+        autoFocus
+        onChange={(event) => setTarget(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onCancel();
+        }}
+      >
+        <option value={TOP_LEVEL}>Top level</option>
+        {choices.map((choice) => (
+          <option key={choice.id} value={choice.id}>
+            {categoryLabel(choice)}
+          </option>
+        ))}
+      </select>
+      <button type="submit" disabled={action.pending}>
+        Move
+      </button>
+      <button type="button" className="secondary" onClick={onCancel}>
+        Cancel
+      </button>
+      {action.error && <span className="notice notice--error">{action.error}</span>}
+    </form>
   );
 }

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.orm import Session
 
+from ..categories import CategoryTree, check_placement, check_removal
 from ..db import get_db
 from ..models import (
     Alias,
@@ -15,6 +16,7 @@ from ..models import (
 from ..schemas import (
     CategoryIn,
     CategoryOut,
+    CategoryUpdate,
     CategoryUsage,
     ItemDetail,
     ItemIn,
@@ -40,37 +42,33 @@ router = APIRouter()
 # Categories
 
 
-def _category_name_taken(db: Session, name: str, exclude_id: int | None = None) -> bool:
-    query = select(Category.id).where(func.lower(Category.name) == name.lower())
-    if exclude_id is not None:
-        query = query.where(Category.id != exclude_id)
-    return db.scalar(query) is not None
-
-
 @router.get("/categories", response_model=list[CategoryOut])
 def list_categories(db: Session = Depends(get_db)):
-    return db.scalars(select(Category).order_by(Category.name)).all()
+    """Every Category in tree order: each parent before its children, siblings by name."""
+    return CategoryTree.load(db).ordered()
 
 
 @router.post("/categories", response_model=CategoryOut, status_code=201)
 def create_category(payload: CategoryIn, db: Session = Depends(get_db)):
-    if _category_name_taken(db, payload.name):
-        raise conflict("Category already exists")
-    category = Category(name=payload.name)
+    check_placement(CategoryTree.load(db), name=payload.name, parent_id=payload.parent_id)
+    category = Category(name=payload.name, parent_id=payload.parent_id)
     db.add(category)
     db.commit()
     return category
 
 
 @router.patch("/categories/{category_id}", response_model=CategoryOut)
-def rename_category(category_id: int, payload: CategoryIn, db: Session = Depends(get_db)):
-    category = db.get(Category, category_id)
-    if not category:
-        raise not_found("Category")
-    if _category_name_taken(db, payload.name, exclude_id=category_id):
-        raise conflict("Category already exists")
-    category.name = payload.name
+def update_category(category_id: int, payload: CategoryUpdate, db: Session = Depends(get_db)):
+    """Rename a Category, move it under another parent, or both."""
+    category = _load_category(db, category_id)
+    name = payload.name if payload.name is not None else category.name
+    moving = "parent_id" in payload.model_fields_set
+    parent_id = payload.parent_id if moving else category.parent_id
+    check_placement(CategoryTree.load(db), name=name, parent_id=parent_id, category=category)
+    category.name = name
+    category.parent_id = parent_id
     db.commit()
+    db.refresh(category)
     return category
 
 
@@ -86,7 +84,10 @@ def _load_category(db: Session, category_id: int) -> Category:
 
 @router.get("/categories/{category_id}/usage", response_model=CategoryUsage)
 def category_usage(category_id: int, db: Session = Depends(get_db)):
-    """Items using a Category, archived ones included, for the removal warning."""
+    """Items using a Category directly, archived ones included, and its subcategories.
+
+    Used for the removal warning.
+    """
     _load_category(db, category_id)
     in_category = Item.category_id == category_id
     total = db.scalar(select(func.count(Item.id)).where(in_category))
@@ -96,14 +97,28 @@ def category_usage(category_id: int, db: Session = Depends(get_db)):
         .order_by(Item.archived, func.lower(Item.name), Item.id)
         .limit(CATEGORY_USAGE_EXAMPLES)
     ).all()
-    return CategoryUsage(total=total, items=examples)
+    subcategories = CategoryTree.load(db).children.get(category_id, [])
+    return CategoryUsage(
+        total=total,
+        items=examples,
+        subcategories=[CategoryOut.model_validate(c) for c in subcategories],
+    )
 
 
 @router.delete("/categories/{category_id}", status_code=204)
 def delete_category(category_id: int, db: Session = Depends(get_db)):
-    """Delete a Category; Items that used it become Uncategorised, not deleted."""
+    """Delete a Category; Items that used it become Uncategorised, not deleted.
+
+    Its subcategories move up one level, keeping their own Items.
+    """
     category = _load_category(db, category_id)
+    check_removal(CategoryTree.load(db), category)
     db.execute(update(Item).where(Item.category_id == category_id).values(category_id=None))
+    db.execute(
+        update(Category)
+        .where(Category.parent_id == category_id)
+        .values(parent_id=category.parent_id)
+    )
     db.delete(category)
     db.commit()
     return Response(status_code=204)
@@ -190,7 +205,10 @@ def list_items(
     if not include_archived:
         filters.append(Item.archived.is_(False))
     if category_id is not None:
-        filters.append(Item.category_id == category_id)
+        # A Category's Items include those in its subcategories.
+        tree = CategoryTree.load(db)
+        ids = [c.id for c in tree.subtree(category_id)] if category_id in tree.by_id else []
+        filters.append(Item.category_id.in_(ids))
     total = db.scalar(select(func.count(Item.id)).where(*filters))
     items = db.scalars(
         item_query()

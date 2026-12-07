@@ -62,7 +62,8 @@ def seed() -> None:
 
         pieces = StockUnit(code="pcs", name="Pieces", continuous=False)
         metres = StockUnit(code="m", name="Metres", continuous=True)
-        resistors = Category(name="Resistors")
+        passives = Category(name="Passives")
+        resistors = Category(name="Resistors", parent=passives)
         tools = Category(name="Tools")
         wire = Category(name="Wire")
 

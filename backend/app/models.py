@@ -16,15 +16,36 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base, Quantity
 
+MAX_CATEGORY_DEPTH = 3
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
 class Category(Base):
+    """A node in the Category tree, at most `MAX_CATEGORY_DEPTH` levels deep.
+
+    Names are unique among siblings and along each branch; the API enforces
+    both, case-insensitively.
+    """
+
     __tablename__ = "categories"
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
+
+    parent: Mapped["Category | None"] = relationship(remote_side=[id])
+
+    @property
+    def path(self) -> list[str]:
+        """Names from the top-level Category down to this one."""
+        names = []
+        node: Category | None = self
+        while node is not None:
+            names.append(node.name)
+            node = node.parent
+        return names[::-1]
 
 
 class StockUnit(Base):

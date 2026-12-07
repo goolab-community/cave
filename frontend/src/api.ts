@@ -3,15 +3,22 @@ import { useCallback, useEffect, useState } from "react";
 /** Decimal quantities travel as strings so no precision is lost. */
 export type Quantity = string;
 
+/** A node in the Category tree; `path` holds the names from the top level down. */
 export interface Category {
   id: number;
   name: string;
+  parent_id: number | null;
+  path: string[];
 }
 
-/** Items using a Category: the total and the first few by name. */
+/**
+ * Items using a Category directly (the total and the first few by name), and its
+ * direct subcategories, which move up a level when it is removed.
+ */
 export interface CategoryUsage {
   total: number;
   items: { id: number; name: string; archived: boolean }[];
+  subcategories: Category[];
 }
 
 export interface StockUnit {

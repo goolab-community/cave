@@ -47,7 +47,7 @@ A **Box** manually marked as containing multiple distinct **Items**.
 _Avoid_: Mixed package.
 
 **Category**:
-A catalogue classification selected from a maintained list, or added to that list when needed.
+A catalogue classification selected from a maintained tree of at most three levels, or added to it when needed. Each Category has at most one parent; its name is unique among its siblings and never repeats along its branch.
 
 **Archived Item**:
 An **Item** retained in the catalogue database and excluded from normal active workflows while preserving stock and adjustment history.

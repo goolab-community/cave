@@ -7,7 +7,7 @@ A query is split into three kinds of terms:
 * package tokens (``0805``, ``SOT-23``), compared exactly against an Item's package,
   so ``10k 0805`` excludes 0603 variants;
 * free text, matched case-insensitively as a word prefix against name, aliases,
-  category, specifications, and manufacturer part number.
+  every level of the category path, specifications, and manufacturer part number.
 
 Every term must match for an Item to be returned.
 """
@@ -192,7 +192,7 @@ def build_document(
     *,
     name: str,
     aliases: Iterable[str],
-    category: str | None,
+    category_path: Iterable[str],
     manufacturer_part_number: str | None,
     specifications: Iterable[tuple[str, str]],
 ) -> SearchDocument:
@@ -222,7 +222,7 @@ def build_document(
     for text in (
         name,
         *aliases,
-        category or "",
+        *category_path,
         manufacturer_part_number or "",
         *(f"{n} {v}" for n, v in specifications),
     ):

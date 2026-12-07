@@ -13,7 +13,7 @@ import {
   useApi,
 } from "../api";
 import { Status, useAction } from "../components";
-import { isWebUrl, linkHost } from "../format";
+import { categoryLabel, categoryParentChoices, isWebUrl, linkHost } from "../format";
 import { navigate } from "../router";
 
 const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
@@ -77,6 +77,8 @@ function ItemForm({
     ),
   );
   const [newCategory, setNewCategory] = useState<string | null>(null);
+  const [newCategoryParent, setNewCategoryParent] = useState("");
+  const parentChoices = categoryParentChoices(categories);
   const action = useAction();
   const categoryAction = useAction();
   const unitLocked = (item?.placement_count ?? 0) > 0;
@@ -146,7 +148,10 @@ function ItemForm({
 
   function addCategory() {
     void categoryAction.run(async () => {
-      const created = await api.post<Category>("/categories", { name: (newCategory ?? "").trim() });
+      const created = await api.post<Category>("/categories", {
+        name: (newCategory ?? "").trim(),
+        parent_id: newCategoryParent ? Number(newCategoryParent) : null,
+      });
       setNewCategory(null);
       setCategoryId(String(created.id));
       onCategoryAdded();
@@ -188,14 +193,18 @@ function ItemForm({
             <select
               value={categoryId}
               onChange={(event) => {
-                if (event.target.value === NEW_CATEGORY) setNewCategory("");
-                else setCategoryId(event.target.value);
+                if (event.target.value === NEW_CATEGORY) {
+                  // Suggest the selected category as the parent when it has room.
+                  const roomy = parentChoices.some((c) => String(c.id) === categoryId);
+                  setNewCategoryParent(roomy ? categoryId : "");
+                  setNewCategory("");
+                } else setCategoryId(event.target.value);
               }}
             >
               <option value="">Uncategorised</option>
               {categories.map((category) => (
                 <option key={category.id} value={category.id}>
-                  {category.name}
+                  {categoryLabel(category)}
                 </option>
               ))}
               <option value={NEW_CATEGORY}>+ New category…</option>
@@ -205,6 +214,18 @@ function ItemForm({
           <div className="field">
             <label htmlFor="new-category">New category</label>
             <div className="inline-form">
+              <select
+                aria-label="Parent of the new category"
+                value={newCategoryParent}
+                onChange={(event) => setNewCategoryParent(event.target.value)}
+              >
+                <option value="">Top level</option>
+                {parentChoices.map((choice) => (
+                  <option key={choice.id} value={choice.id}>
+                    Inside {categoryLabel(choice)}
+                  </option>
+                ))}
+              </select>
               <input
                 id="new-category"
                 value={newCategory}

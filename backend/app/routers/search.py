@@ -37,7 +37,7 @@ def search(
             build_document(
                 name=item.name,
                 aliases=(a.name for a in item.aliases),
-                category=item.category.name if item.category else None,
+                category_path=item.category.path if item.category else (),
                 manufacturer_part_number=item.manufacturer_part_number,
                 specifications=((s.name, s.value) for s in item.specifications),
             ),

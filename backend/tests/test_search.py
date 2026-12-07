@@ -11,11 +11,11 @@ from backend.app.search import (
 )
 
 
-def doc(name="", aliases=(), category=None, mpn=None, specs=()):
+def doc(name="", aliases=(), category=(), mpn=None, specs=()):
     return build_document(
         name=name,
         aliases=aliases,
-        category=category,
+        category_path=category,
         manufacturer_part_number=mpn,
         specifications=specs,
     )
@@ -23,13 +23,13 @@ def doc(name="", aliases=(), category=None, mpn=None, specs=()):
 
 RESISTOR_0805 = doc(
     name="10 kΩ resistor 0805",
-    category="Resistors",
+    category=["Passives", "Resistors"],
     mpn="RC0805FR-0710KL",
     specs=[("Value", "10 kΩ"), ("Tolerance", "1%"), ("Package", "0805")],
 )
 RESISTOR_0603 = doc(
     name="10 kΩ resistor 0603",
-    category="Resistors",
+    category=["Passives", "Resistors"],
     mpn="RC0603FR-0710KL",
     specs=[("Value", "10 kΩ"), ("Tolerance", "1%"), ("Package", "0603")],
 )
@@ -95,6 +95,13 @@ def test_text_matches_word_prefixes_case_insensitively():
     assert matches(parse_query("RESIST"), RESISTOR_0805)
     assert matches(parse_query("resistors 1%"), RESISTOR_0805)
     assert not matches(parse_query("capacitor"), RESISTOR_0805)
+
+
+def test_text_matches_every_level_of_the_category_path():
+    assert matches(parse_query("passives"), RESISTOR_0805)
+    assert matches(parse_query("passive resistors 0805"), RESISTOR_0805)
+    assert not matches(parse_query("passives 0603"), RESISTOR_0805)
+    assert not matches(parse_query("semiconductors"), RESISTOR_0805)
 
 
 def test_manufacturer_part_number_matches_whole_or_fragment():

@@ -76,6 +76,7 @@ To restore, stop the API and copy a backup over `./data/cave.db`.
 | ------------------------------ | ----------------------------------------------------------- |
 | `backend/app/models.py`        | SQLAlchemy models for the domain terms in `GLOSSARY.md`     |
 | `backend/app/search.py`        | Query parsing: engineering values, packages, free text      |
+| `backend/app/categories.py`    | Category tree rules: depth limit, unique names, moves       |
 | `backend/app/services.py`      | Quantity rules, atomic adjustments, Box IDs, serializers    |
 | `backend/app/routers/`         | API endpoints: catalogue, locations, stock, search          |
 | `backend/seed.py`              | Milestone 1 acceptance data                                 |

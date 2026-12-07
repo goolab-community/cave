@@ -2,7 +2,7 @@ import { type ReactNode, useEffect } from "react";
 
 import { api, type ItemDetail, type StockEntry, useApi } from "../api";
 import { AdjustStock, AssignStock, LocationTrail, Status, useAction } from "../components";
-import { boxLabel, formatQuantity, hasStock, linkHost } from "../format";
+import { boxLabel, categoryLabel, formatQuantity, hasStock, linkHost } from "../format";
 import { Link, navigate } from "../router";
 
 export function ItemPage({ id }: { id: string }) {
@@ -29,7 +29,9 @@ export function ItemPage({ id }: { id: string }) {
     <article className="stack">
       <header className="page-head">
         <div>
-          <p className="eyebrow">{data.category?.name ?? "Uncategorised"}</p>
+          <p className="eyebrow">
+            {data.category ? categoryLabel(data.category) : "Uncategorised"}
+          </p>
           <h1>{data.name}</h1>
           {data.archived && <span className="badge">Archived</span>}
         </div>

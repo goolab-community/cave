@@ -36,11 +36,21 @@ class Schema(BaseModel):
 
 class CategoryIn(Schema):
     name: Name
+    parent_id: int | None = None
+
+
+class CategoryUpdate(Schema):
+    """Rename and/or move a Category; a `parent_id` of null moves it to the top level."""
+
+    name: Name | None = None
+    parent_id: int | None = None
 
 
 class CategoryOut(Schema):
     id: int
     name: str
+    parent_id: int | None
+    path: list[str]
 
 
 class CategoryItem(Schema):
@@ -54,6 +64,8 @@ class CategoryUsage(Schema):
 
     total: int
     items: list[CategoryItem]
+    # Direct subcategories; removing the Category moves them up one level.
+    subcategories: list[CategoryOut]
 
 
 class StockUnitIn(Schema):

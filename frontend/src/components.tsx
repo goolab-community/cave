@@ -315,15 +315,20 @@ export function EditableName({
   );
 }
 
-/** A one-field form for adding a named record. */
+/**
+ * A one-field form for adding a named record. With `onCancel` it is a temporary
+ * form: it takes focus, and Cancel or Escape closes it.
+ */
 export function AddByName({
   label,
   placeholder,
   onAdd,
+  onCancel,
 }: {
   label: string;
   placeholder?: string;
   onAdd: (name: string) => Promise<void>;
+  onCancel?: () => void;
 }) {
   const [name, setName] = useState("");
   const action = useAction();
@@ -343,11 +348,20 @@ export function AddByName({
         placeholder={placeholder ?? label}
         value={name}
         required
+        autoFocus={Boolean(onCancel)}
         onChange={(event) => setName(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onCancel?.();
+        }}
       />
       <button type="submit" className="secondary" disabled={action.pending || !name.trim()}>
         Add
       </button>
+      {onCancel && (
+        <button type="button" className="secondary" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
       {action.error && <span className="notice notice--error">{action.error}</span>}
     </form>
   );
@@ -366,6 +380,14 @@ const ICONS = {
       <path d="M8 6V4h8v2" />
       <path d="M6 6l1 14h10l1-14" />
       <path d="M10 11v6M14 11v6" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  // An arrow turning down and right into a nested level: move under another parent.
+  move: (
+    <>
+      <path d="M6 4v9a3 3 0 0 0 3 3h11" />
+      <path d="M16 12l4 4-4 4" />
     </>
   ),
   // A building: Room.

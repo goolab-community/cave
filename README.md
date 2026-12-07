@@ -7,7 +7,8 @@ A responsive web application for cataloguing electronic components, tools, and m
 Beyond Milestone 1, the app can also:
 
 - store a datasheet link and up to three named marketplace links on each Item;
-- rename and remove Compartments, remove Categories (their Items become Uncategorised, after a warning that lists them), and remove and restore Boxes;
+- nest Categories up to three levels deep (for example Passives › Resistors › SMD); filtering by a Category includes its subcategories, and search matches every level;
+- rename and remove Compartments, remove Categories (their Items become Uncategorised and their subcategories move up a level, after a warning that lists both), and remove and restore Boxes;
 - mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page.
 
 ## Running it

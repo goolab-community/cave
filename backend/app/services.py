@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from .db import QUANTITY_DECIMAL_PLACES, Quantity, canonical_decimal
 from .models import (
     Box,
+    Category,
     Compartment,
     Item,
     Rack,
@@ -166,7 +167,7 @@ def entry_query(*, include_removed_boxes: bool = False):
 
 def item_query():
     return select(Item).options(
-        selectinload(Item.category),
+        selectinload(Item.category).selectinload(Category.parent).selectinload(Category.parent),
         selectinload(Item.stock_unit),
         selectinload(Item.aliases),
         selectinload(Item.specifications),

@@ -934,6 +934,13 @@ label.checkbox,
 .category {
   display: grid;
   gap: 6px;
+  /* Subcategories are indented one step per level below the top. */
+  margin-left: calc(var(--depth, 0) * 24px);
+}
+
+.category--nested {
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
 }
 
 .category__row {

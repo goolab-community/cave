@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { BoxSummary, StockUnit } from "./api";
-import { boxLabel, hasStock, isWebUrl, linkHost, quantityError, specSummary } from "./format";
+import type { BoxSummary, Category, StockUnit } from "./api";
+import {
+  boxLabel,
+  categoryLabel,
+  categoryParentChoices,
+  hasStock,
+  isWebUrl,
+  linkHost,
+  quantityError,
+  specSummary,
+} from "./format";
 
 const pieces: StockUnit = { id: 1, code: "pcs", name: "Pieces", continuous: false };
 const metres: StockUnit = { id: 2, code: "m", name: "Metres", continuous: true };
@@ -74,5 +83,35 @@ describe("links", () => {
   it("suggests a shop name from the host", () => {
     expect(linkHost("https://www.mouser.com/ProductDetail/x")).toBe("mouser.com");
     expect(linkHost("not a url")).toBe("");
+  });
+});
+
+describe("category tree", () => {
+  const category = (id: number, parent_id: number | null, path: string[]): Category => ({
+    id,
+    name: path[path.length - 1],
+    parent_id,
+    path,
+  });
+  const passives = category(1, null, ["Passives"]);
+  const resistors = category(2, 1, ["Passives", "Resistors"]);
+  const smd = category(3, 2, ["Passives", "Resistors", "SMD"]);
+  const tools = category(4, null, ["Tools"]);
+  const all = [passives, resistors, smd, tools];
+  const ids = (categories: Category[]) => categories.map((c) => c.id);
+
+  it("labels a category with its full path", () => {
+    expect(categoryLabel(smd)).toBe("Passives › Resistors › SMD");
+  });
+
+  it("offers parents with room for one more level", () => {
+    expect(ids(categoryParentChoices(all))).toEqual([1, 2, 4]);
+  });
+
+  it("never offers a category's own subtree, or a parent too deep for it", () => {
+    expect(ids(categoryParentChoices(all, tools))).toEqual([1, 2]);
+    expect(ids(categoryParentChoices(all, smd))).toEqual([1, 2, 4]);
+    expect(ids(categoryParentChoices(all, resistors))).toEqual([1, 4]);
+    expect(ids(categoryParentChoices(all, passives))).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import type { BoxSummary, Compartment, Quantity, Specification, StockUnit } from "./api";
+import type { BoxSummary, Category, Compartment, Quantity, Specification, StockUnit } from "./api";
 
 export function formatQuantity(quantity: Quantity, unit: StockUnit): string {
   return `${quantity} ${unit.code}`;
@@ -60,4 +60,33 @@ export function linkHost(input: string): string {
   } catch {
     return "";
   }
+}
+
+/** How many levels the Category tree may have; the API enforces the same limit. */
+export const MAX_CATEGORY_DEPTH = 3;
+
+/** "Passives › Resistors › SMD" */
+export function categoryLabel(category: Pick<Category, "path">): string {
+  return category.path.join(" › ");
+}
+
+/** The Category and all its subcategories. */
+function categorySubtree(categories: Category[], root: Category): Category[] {
+  const children = categories.filter((c) => c.parent_id === root.id);
+  return [root, ...children.flatMap((child) => categorySubtree(categories, child))];
+}
+
+/**
+ * Categories that can be the parent of a new Category, or of `moving` and its
+ * subcategories: never inside itself, and never deeper than the depth limit.
+ * Name clashes are left for the API to report.
+ */
+export function categoryParentChoices(categories: Category[], moving?: Category): Category[] {
+  if (!moving) return categories.filter((c) => c.path.length < MAX_CATEGORY_DEPTH);
+  const subtree = categorySubtree(categories, moving);
+  const height = Math.max(...subtree.map((c) => c.path.length)) - moving.path.length + 1;
+  const inside = new Set(subtree.map((c) => c.id));
+  return categories.filter(
+    (c) => !inside.has(c.id) && c.path.length + height <= MAX_CATEGORY_DEPTH,
+  );
 }
