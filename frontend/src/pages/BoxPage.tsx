@@ -12,6 +12,7 @@ import {
   AddByName,
   AdjustStock,
   IconButton,
+  ItemThumb,
   LocationTrail,
   Status,
   useAction,
@@ -150,7 +151,8 @@ export function BoxPage({ code }: { code: string }) {
             return (
               <li key={entry.id} id={`entry-${entry.id}`} className={classes.join(" ")}>
                 <div className="placement__head">
-                  <Link to={`/items/${entry.item.id}`}>
+                  <ItemThumb url={entry.item.image_url} size={48} />
+                  <Link className="placement__name" to={`/items/${entry.item.id}`}>
                     <strong>{entry.item.name}</strong>
                   </Link>
                   <span className="placement__qty">

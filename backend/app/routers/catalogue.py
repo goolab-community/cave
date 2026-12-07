@@ -1,17 +1,22 @@
-from fastapi import APIRouter, Depends, Query, Response
+import hashlib
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy import exists, func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from ..categories import CategoryTree, check_placement, check_removal
 from ..db import get_db
+from ..images import fetch_remote_image, image_body, sniff_image_type
 from ..models import (
     Alias,
     Category,
     Item,
+    ItemImage,
     MarketplaceLink,
     Specification,
     StockEntry,
     StockUnit,
+    utcnow,
 )
 from ..schemas import (
     CategoryIn,
@@ -22,6 +27,7 @@ from ..schemas import (
     ItemIn,
     ItemOut,
     ItemPage,
+    RemoteImageIn,
     StockUnitIn,
     StockUnitOut,
 )
@@ -280,3 +286,73 @@ def delete_item(item_id: int, db: Session = Depends(get_db)):
     db.delete(item)
     db.commit()
     return Response(status_code=204)
+
+
+# Item image
+
+
+@router.put("/items/{item_id}/image", response_model=ItemOut)
+def put_item_image(item_id: int, data: bytes = Depends(image_body), db: Session = Depends(get_db)):
+    """Set or replace the Item's picture from the raw request body (WebP, JPEG, or PNG)."""
+    item = _load_item(db, item_id)
+    content_type = sniff_image_type(data)
+    if content_type is None:
+        raise HTTPException(415, "Image must be a WebP, JPEG, or PNG file")
+    digest = hashlib.sha256(data).hexdigest()
+    if item.image is None:
+        item.image = ItemImage(content_type=content_type, data=data, sha256=digest)
+    else:
+        item.image.content_type = content_type
+        item.image.data = data
+        item.image.sha256 = digest
+        item.image.updated_at = utcnow()
+    db.commit()
+    return _item_out(db, _load_item(db, item_id))
+
+
+@router.get("/items/{item_id}/image")
+def get_item_image(
+    item_id: int,
+    v: str | None = None,
+    if_none_match: str | None = Header(None),
+    db: Session = Depends(get_db),
+):
+    """The Item's picture; requested at its current `image_url`, it is cached for good."""
+    image = db.scalar(
+        select(ItemImage).where(ItemImage.item_id == item_id).options(undefer(ItemImage.data))
+    )
+    if image is None:
+        raise not_found("Item image")
+    etag = f'"{image.sha256}"'
+    current = bool(v) and image.sha256.startswith(v)
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=31536000, immutable" if current else "no-cache",
+    }
+    if if_none_match == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(image.data, media_type=image.content_type, headers=headers)
+
+
+@router.delete("/items/{item_id}/image", response_model=ItemOut)
+def delete_item_image(item_id: int, db: Session = Depends(get_db)):
+    """Remove the Item's picture, if it has one."""
+    item = _load_item(db, item_id)
+    item.image = None
+    db.commit()
+    return _item_out(db, _load_item(db, item_id))
+
+
+@router.post("/images/fetch")
+def fetch_image(payload: RemoteImageIn):
+    """Download a picture from a web address and return it unchanged.
+
+    For an image dragged in from another site: the browser cannot read it there,
+    so it fetches it through here, shrinks it, and uploads it as the Item's picture.
+    """
+    data, content_type = fetch_remote_image(payload.url)
+    return Response(
+        data,
+        media_type=content_type,
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+    )

@@ -8,6 +8,7 @@ Beyond Milestone 1, the app can also:
 
 - store a datasheet link and up to three named marketplace links on each Item;
 - keep a free-text description on each Item, shown on its page;
+- attach one small picture to each Item (taken with the phone camera, chosen from a file, or dragged onto the Item page from the desktop or another browser tab; shrunk in the browser and stored in the database), shown on the Item page, in search results and the catalogue list, and in Box contents;
 - nest Categories up to three levels deep (for example Passives › Resistors › SMD) and add, move, and rename them on the Catalogue page; Items show their full Category path, filtering by a Category includes its subcategories, and search matches every level;
 - rename and remove Compartments, remove Categories (their Items become Uncategorised and their subcategories move up a level, after a warning that lists both), and remove and restore Boxes;
 - mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page.
@@ -34,7 +35,9 @@ Then open:
 - From a phone on the same network: `http://<this-computer's-IP-or-hostname>:5173`. The web server listens on all interfaces and accepts any hostname. If a firewall such as ufw is active, allow port 5173 from the local network.
 - API docs: http://localhost:8000/docs
 
-To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
+To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data, including Item pictures, lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
+
+The app has no login, and to accept a picture dragged in from another site the server downloads that address itself. Run it only on a trusted lab network, not on the public internet.
 
 Run the checks with `make test` and `make lint`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for all commands, database migrations, and running without Docker.
 
@@ -81,7 +84,7 @@ React with TypeScript (Vite) and FastAPI run together under Docker Compose, with
 
 | Record            | What it owns                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
-| Item              | Catalogue identity, category, searchable name and aliases, description, technical specifications, stock unit, datasheet link, and up to three marketplace links |
+| Item              | Catalogue identity, category, searchable name and aliases, description, technical specifications, stock unit, datasheet link, up to three marketplace links, and an optional picture |
 | Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.                                                               |
 | Box               | Permanent ID used in its URL and QR code, editable label description, compartments, and current shelf                                               |
 | Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                                                                     |

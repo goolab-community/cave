@@ -1,8 +1,16 @@
-import { type ReactNode, useEffect } from "react";
+import { type DragEvent, type ReactNode, useEffect, useRef, useState } from "react";
 
-import { api, type ItemDetail, type StockEntry, useApi } from "../api";
-import { AdjustStock, AssignStock, LocationTrail, Status, useAction } from "../components";
+import { api, fetchImage, type Item, type ItemDetail, type StockEntry, useApi } from "../api";
+import {
+  AdjustStock,
+  AssignStock,
+  ItemThumb,
+  LocationTrail,
+  Status,
+  useAction,
+} from "../components";
 import { boxLabel, categoryLabel, formatQuantity, hasStock, linkHost } from "../format";
+import { droppedImage, shrinkImage } from "../image";
 import { Link, navigate } from "../router";
 
 export function ItemPage({ id }: { id: string }) {
@@ -73,6 +81,10 @@ export function ItemPage({ id }: { id: string }) {
       {action.error && <p className="notice notice--error">{action.error}</p>}
 
       <section className="card stack">
+        <ItemImage
+          item={data}
+          onChange={(updated) => item.setData({ ...data, image_url: updated.image_url })}
+        />
         {data.description && <p className="item-description">{data.description}</p>}
         <dl className="facts">
           <dt>Total</dt>
@@ -152,6 +164,133 @@ export function ItemPage({ id }: { id: string }) {
         <AssignStock item={data} onAssigned={item.reload} />
       </section>
     </article>
+  );
+}
+
+/** Drags that may carry a picture: files, or an image or link from a web page. */
+const DROP_TYPES = ["Files", "text/uri-list", "text/html"];
+
+/**
+ * The Item's picture with Add, Replace, and Remove. A picture can also be dropped
+ * on it: a file, or an image dragged from another browser tab. Every picture is
+ * shrunk in the browser before upload.
+ */
+function ItemImage({ item, onChange }: { item: Item; onChange: (updated: Item) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const action = useAction();
+  const path = `/items/${item.id}/image`;
+
+  function upload(image: Blob | Promise<Blob>) {
+    void action.run(async () => {
+      onChange(await api.put<Item>(path, await shrinkImage(await image)));
+    });
+  }
+
+  function acceptsDrag(event: DragEvent) {
+    return !action.pending && event.dataTransfer.types.some((t) => DROP_TYPES.includes(t));
+  }
+
+  function dragOver(event: DragEvent) {
+    if (!acceptsDrag(event)) return;
+    event.preventDefault(); // allow the drop
+    event.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  }
+
+  function dragLeave(event: DragEvent<HTMLElement>) {
+    // Moving onto a child also fires dragleave; only leaving the area counts.
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+  }
+
+  function drop(event: DragEvent) {
+    if (!acceptsDrag(event)) return;
+    event.preventDefault(); // keep the browser from opening the dropped picture
+    setDragging(false);
+    // The drop's data is readable only now, before any await.
+    const dropped = droppedImage(event.dataTransfer);
+    if (!dropped) {
+      action.setError("Drop a picture: an image file, or an image from a web page.");
+      return;
+    }
+    setConfirming(false);
+    upload("file" in dropped ? dropped.file : fetchImage(dropped.url));
+  }
+
+  return (
+    <div
+      className={dragging ? "item-image item-image--drop" : "item-image"}
+      onDragEnter={dragOver}
+      onDragOver={dragOver}
+      onDragLeave={dragLeave}
+      onDrop={drop}
+    >
+      <ItemThumb url={item.image_url} size={160} alt={`Picture of ${item.name}`} />
+      <div className="stack">
+        <input
+          ref={input}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) upload(file);
+            event.target.value = ""; // choosing the same file again still uploads
+          }}
+        />
+        {confirming ? (
+          <div
+            className="notice notice--warning stack"
+            role="alertdialog"
+            aria-label="Remove picture"
+          >
+            <p>Remove the picture of {item.name}?</p>
+            <div className="actions">
+              <button
+                type="button"
+                className="danger"
+                disabled={action.pending}
+                onClick={() =>
+                  void action.run(async () => {
+                    onChange(await api.delete<Item>(path));
+                    setConfirming(false);
+                  })
+                }
+              >
+                Remove
+              </button>
+              <button type="button" className="secondary" onClick={() => setConfirming(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="actions">
+            <button
+              type="button"
+              className="secondary"
+              disabled={action.pending}
+              onClick={() => input.current?.click()}
+            >
+              {action.pending ? "Uploading…" : item.image_url ? "Replace picture" : "Add picture"}
+            </button>
+            {item.image_url && (
+              <button
+                type="button"
+                className="danger"
+                disabled={action.pending}
+                onClick={() => setConfirming(true)}
+              >
+                Remove picture
+              </button>
+            )}
+          </div>
+        )}
+        {dragging && <p className="muted small drop-hint">Drop to use this picture</p>}
+        {action.error && <p className="notice notice--error">{action.error}</p>}
+      </div>
+    </div>
   );
 }
 

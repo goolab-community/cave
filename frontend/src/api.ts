@@ -53,6 +53,8 @@ export interface Item {
   archived: boolean;
   aliases: string[];
   specifications: Specification[];
+  /** Versioned URL of the Item's picture (it changes with the image), or null. */
+  image_url: string | null;
   total_quantity: Quantity;
   placement_count: number;
 }
@@ -110,7 +112,13 @@ export interface StockEntry {
   id: number;
   item: Pick<
     Item,
-    "id" | "name" | "manufacturer_part_number" | "archived" | "stock_unit" | "specifications"
+    | "id"
+    | "name"
+    | "manufacturer_part_number"
+    | "archived"
+    | "stock_unit"
+    | "specifications"
+    | "image_url"
   >;
   box: BoxSummary;
   compartment: Compartment | null;
@@ -191,10 +199,14 @@ export async function request<T>(
   path: string,
   options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
+  const { body } = options;
+  // A Blob (an image) is sent as the raw body with its own type; anything else as JSON.
+  const raw = body instanceof Blob;
   const response = await fetch(`${BASE}${path}`, {
-    method: options.method ?? (options.body === undefined ? "GET" : "POST"),
-    headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    method: options.method ?? (body === undefined ? "GET" : "POST"),
+    headers:
+      body === undefined ? undefined : { "Content-Type": raw ? body.type : "application/json" },
+    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     signal: options.signal,
   });
   if (!response.ok) throw new ApiError(response.status, await errorMessage(response));
@@ -207,8 +219,25 @@ export const api = {
   post: <T>(path: string, body: unknown = {}) => request<T>(path, { method: "POST", body }),
   put: <T>(path: string, body: unknown) => request<T>(path, { method: "PUT", body }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body }),
-  delete: (path: string) => request<void>(path, { method: "DELETE" }),
+  delete: <T = void>(path: string) => request<T>(path, { method: "DELETE" }),
 };
+
+/**
+ * Download a picture from a web address. Other sites' images go through the API,
+ * because the browser may not read them (CORS); our own and `data:` ones load directly.
+ */
+export async function fetchImage(url: string): Promise<Blob> {
+  const direct = url.startsWith("data:") || new URL(url).origin === window.location.origin;
+  const response = direct
+    ? await fetch(url)
+    : await fetch(`${BASE}/images/fetch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+  if (!response.ok) throw new ApiError(response.status, await errorMessage(response));
+  return response.blob();
+}
 
 export interface Resource<T> {
   data: T | undefined;

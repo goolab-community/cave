@@ -383,6 +383,14 @@ const ICONS = {
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,
+  // A framed landscape: an Item's picture.
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="M21 16l-5-5-9 9" />
+    </>
+  ),
   // An arrow turning down and right into a nested level: move under another parent.
   move: (
     <>
@@ -528,5 +536,40 @@ export function IconButton({
     >
       <Icon name={icon} />
     </button>
+  );
+}
+
+/**
+ * An Item's picture as a square thumbnail, or a blank placeholder of the same
+ * size so rows stay aligned. Decorative by default (`alt=""`), because the Item
+ * name sits next to it; pass `alt` where the picture stands alone.
+ */
+export function ItemThumb({
+  url,
+  size = 48,
+  alt = "",
+}: {
+  url: string | null;
+  size?: number;
+  alt?: string;
+}) {
+  const style = { width: size, height: size };
+  if (!url)
+    return (
+      <span className="thumb thumb--empty" style={style} aria-hidden="true">
+        <Icon name="image" size={Math.round(size * 0.45)} />
+      </span>
+    );
+  return (
+    <img
+      className="thumb"
+      style={style}
+      src={url}
+      alt={alt}
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+    />
   );
 }

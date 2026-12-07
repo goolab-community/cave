@@ -7,6 +7,7 @@ from sqlalchemy import func, select, type_coerce, update
 from sqlalchemy.orm import Session, selectinload
 
 from .db import QUANTITY_DECIMAL_PLACES, Quantity, canonical_decimal
+from .images import image_url
 from .models import (
     Box,
     Category,
@@ -157,6 +158,7 @@ def entry_query(*, include_removed_boxes: bool = False):
     return query.options(
         selectinload(StockEntry.item).selectinload(Item.stock_unit),
         selectinload(StockEntry.item).selectinload(Item.specifications),
+        selectinload(StockEntry.item).selectinload(Item.image),
         selectinload(StockEntry.box)
         .selectinload(Box.shelf)
         .selectinload(Shelf.rack)
@@ -172,10 +174,15 @@ def item_query():
         selectinload(Item.aliases),
         selectinload(Item.specifications),
         selectinload(Item.marketplace_links),
+        selectinload(Item.image),
     )
 
 
 # Serializers
+
+
+def item_image_url(item: Item) -> str | None:
+    return image_url(item.id, item.image.sha256) if item.image else None
 
 
 def location_path(box: Box) -> LocationPath:
@@ -210,6 +217,7 @@ def entry_out(entry: StockEntry) -> StockEntryOut:
             archived=item.archived,
             stock_unit=StockUnitOut.model_validate(item.stock_unit),
             specifications=[SpecificationOut.model_validate(s) for s in item.specifications],
+            image_url=item_image_url(item),
         ),
         box=box_summary(entry.box),
         compartment=CompartmentOut.model_validate(entry.compartment) if entry.compartment else None,
@@ -231,6 +239,7 @@ def item_out(item: Item, totals: tuple[Decimal, int] | None) -> ItemOut:
         archived=item.archived,
         aliases=[a.name for a in item.aliases],
         specifications=[SpecificationOut.model_validate(s) for s in item.specifications],
+        image_url=item_image_url(item),
         total_quantity=total,
         placement_count=count,
     )

@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { type SearchResult, useApi } from "../api";
-import { LocationTrail, Status } from "../components";
+import { ItemThumb, LocationTrail, Status } from "../components";
 import { boxLabel, formatQuantity, hasStock, specSummary } from "../format";
 import { Link, navigate, useLocation } from "../router";
 
@@ -68,7 +68,8 @@ function ResultCard({ result }: { result: SearchResult }) {
   return (
     <li className={available ? "card result" : "card result result--unavailable"}>
       <div className="result__head">
-        <div>
+        <ItemThumb url={item.image_url} size={56} />
+        <div className="result__title">
           <Link className="result__name" to={`/items/${item.id}`}>
             {item.name}
           </Link>

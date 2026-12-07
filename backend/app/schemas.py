@@ -115,6 +115,12 @@ class ItemIn(Schema):
     specifications: list[SpecificationIn] = Field(default_factory=list)
 
 
+class RemoteImageIn(Schema):
+    """Web address of a picture dragged in from another site."""
+
+    url: WebUrl
+
+
 class ItemOut(Schema):
     id: int
     name: str
@@ -127,6 +133,8 @@ class ItemOut(Schema):
     archived: bool
     aliases: list[str]
     specifications: list[SpecificationOut]
+    # Versioned URL of the Item's picture, or null when it has none.
+    image_url: str | None
     total_quantity: Decimal
     placement_count: int
 
@@ -272,6 +280,7 @@ class ItemBrief(Schema):
     archived: bool
     stock_unit: StockUnitOut
     specifications: list[SpecificationOut]
+    image_url: str | None
 
 
 class StockEntryOut(Schema):

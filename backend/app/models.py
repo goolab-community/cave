@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -79,9 +80,25 @@ class Item(Base):
     marketplace_links: Mapped[list["MarketplaceLink"]] = relationship(
         cascade="all, delete-orphan", order_by="MarketplaceLink.id"
     )
+    image: Mapped["ItemImage | None"] = relationship(cascade="all, delete-orphan")
     stock_entries: Mapped[list["StockEntry"]] = relationship(
         back_populates="item", order_by="StockEntry.id"
     )
+
+
+class ItemImage(Base):
+    """The one small picture of an Item, kept in the database so backups include it.
+
+    The browser shrinks photos before upload. ``data`` is deferred so loading
+    Items never reads the image bytes; ``sha256`` versions the image URL.
+    """
+
+    __tablename__ = "item_images"
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id"), primary_key=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    sha256: Mapped[str] = mapped_column(String(64))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class MarketplaceLink(Base):

@@ -2,7 +2,7 @@
 
 ## Project status
 
-- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails.
+- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; one small Item Image per Item; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails.
 - **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, receive/use from the Box page, and Box removal/restore exist; printable QR labels and a persistent lab hostname do not.
 - **Milestone 3 (room plan)**: not started. `Rack` and `Room` have no coordinates, origin, or axes yet.
 
@@ -18,7 +18,7 @@ Schema changes go through Alembic migrations: change `backend/app/models.py`, au
 
 Use the terminology in `README.md` and `GLOSSARY.md`:
 
-- **Item**: catalogue identity, category, aliases, optional free-text description (not searched), specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
+- **Item**: catalogue identity, category, aliases, optional free-text description (not searched), specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, an optional Item Image, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
 - **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates (Milestone 3).
 - **Category**: a maintained tree, at most three levels deep; an Item has at most one, at any level.
 - **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, current Shelf, and `removed_at` when it is a Removed Box.
@@ -38,6 +38,7 @@ Preserve these invariants:
 - Never delete a Box or reuse its ID. Removing a Box sets `removed_at` (only when it holds no stock); a removed Box is hidden from the location tree, pickers, search, and Item placements, and rejects changes until restored. A Box ID can be set manually only at creation, and only if unused.
 - A Compartment can be renamed freely (placements reference it by id) but removed only if no Stock entry has ever used it, so adjustment history is never lost.
 - A Category has at most one parent and the tree is at most three levels deep (`MAX_CATEGORY_DEPTH`). Names are unique, case-insensitively, among siblings and along each branch. Moves must keep the moved subtree within the depth limit and never place a Category inside itself. The rules live in `backend/app/categories.py`.
+- An Item has at most one Item Image, stored in `item_images` and deleted with the Item. The browser shrinks it (`frontend/src/image.ts`); the API only checks its signature (WebP, JPEG, PNG) and size (`MAX_IMAGE_BYTES`). Its bytes are a deferred column, so Item queries never load them; clients use the versioned `image_url`, which changes with the image and is served as immutable. An image dragged in from another site is downloaded by `POST /images/fetch` (http(s) only, image types except SVG, redirects only to http(s)), then shrunk and uploaded like any other.
 - Deleting a Category never deletes Items; its Items become Uncategorised and its subcategories move up one level (rejected if that would duplicate a sibling name). Warn with the usage list (`GET /categories/{id}/usage`) first.
 
 ## Implementation conventions
@@ -45,6 +46,7 @@ Preserve these invariants:
 - Align work with the three milestone acceptance tests in `README.md`.
 - For variant search, distinguish value, tolerance, package, manufacturer part number, and other relevant specifications. Search rules live in `backend/app/search.py`; add a case to `backend/tests/test_search.py` for every new value, package, or text rule.
 - Add a persistent, lab-reachable hostname before any production QR labels are printed.
+- The app has no authentication and `POST /images/fetch` downloads any http(s) address for the caller, so serve it only on the trusted lab network.
 - Keep the desktop and phone workflows usable against the same API and database.
 - Record significant domain terms in `GLOSSARY.md` only when they are stable enough to need canonical definitions.
 - Use `docs/adr/` only for significant, hard-to-reverse architectural decisions with real trade-offs.
@@ -58,6 +60,7 @@ Keep new screens consistent with the shared pieces in `frontend/src/components.t
 - Confirm destructive actions inline next to the record (warning notice plus buttons), listing what is affected, rather than only a browser dialog.
 - Offer "+ New …" inside the relevant dropdown instead of a separate add field. For an add form that opens on demand (such as a subcategory under a tree row), pass `onCancel` to `AddByName`: it takes focus and closes on Cancel or Escape.
 - Show a Category by its full path with `categoryLabel` (`Passives › Resistors › SMD`), and offer parent choices with `categoryParentChoices` so a move never lands inside itself or past the depth limit.
+- Show an Item's picture with `ItemThumb` (pass its `image_url`); without one it renders a same-size placeholder so rows stay aligned. It is decorative (`alt=""`) next to the Item name; pass `alt` where it stands alone. Pictures are added, replaced, dropped, or removed only on the Item page.
 - Tooltips come from any element's `data-tooltip`. Buttons have hover, press, and focus feedback that respects reduced motion.
 
 ## Validation

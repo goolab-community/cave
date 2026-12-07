@@ -1,7 +1,7 @@
 import { type CSSProperties, useState } from "react";
 
 import { api, type Category, type CategoryUsage, type ItemPage, useApi } from "../api";
-import { AddByName, EditableName, IconButton, Status, useAction } from "../components";
+import { AddByName, EditableName, IconButton, ItemThumb, Status, useAction } from "../components";
 import {
   MAX_CATEGORY_DEPTH,
   categoryLabel,
@@ -88,6 +88,7 @@ export function CataloguePage() {
               key={item.id}
               className={hasStock(item.total_quantity) ? "list__row" : "list__row muted"}
             >
+              <ItemThumb url={item.image_url} size={40} />
               <Link to={`/items/${item.id}`} className="list__main">
                 <span>
                   {item.name}

@@ -1,8 +1,14 @@
+import urllib.error
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from email.message import Message
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.app import images
 from backend.app.db import get_db
 from backend.app.main import app
 
@@ -577,3 +583,137 @@ def test_item_description(lab):
     assert response.json()["description"] is None
     lab.item("Part", unit["id"], description="x" * 2001, status=422)
     assert lab.item("Other", unit["id"])["description"] is None
+
+
+WEBP = b"RIFF\x1a\x00\x00\x00WEBPVP8 " + bytes(14)
+JPEG = b"\xff\xd8\xff\xe0" + bytes(16)
+
+
+def test_item_image_upload_serve_replace_and_remove(lab):
+    unit = lab.unit()
+    item = lab.item("Widget", unit["id"])
+    assert item["image_url"] is None
+    path = f"/api/v1/items/{item['id']}/image"
+    assert lab.client.get(path).status_code == 404
+
+    uploaded = lab.client.put(path, content=WEBP, headers={"Content-Type": "image/webp"})
+    assert uploaded.status_code == 200, uploaded.text
+    url = uploaded.json()["image_url"]
+    assert url.startswith(f"{path}?v=")
+    assert lab.client.get(f"/api/v1/items/{item['id']}").json()["image_url"] == url
+
+    served = lab.client.get(url)
+    assert served.content == WEBP
+    assert served.headers["content-type"] == "image/webp"
+    assert "immutable" in served.headers["cache-control"]
+    assert lab.client.get(path).headers["cache-control"] == "no-cache"
+    etag = served.headers["etag"]
+    assert lab.client.get(path, headers={"If-None-Match": etag}).status_code == 304
+
+    # The stored type comes from the bytes, not the request header; the URL changes.
+    replaced = lab.client.put(path, content=JPEG, headers={"Content-Type": "image/webp"})
+    assert replaced.json()["image_url"] != url
+    assert lab.client.get(path).headers["content-type"] == "image/jpeg"
+
+    removed = lab.client.delete(path)
+    assert removed.status_code == 200
+    assert removed.json()["image_url"] is None
+    assert lab.client.get(path).status_code == 404
+
+
+def test_item_image_rejects_other_files_and_large_uploads(lab):
+    item = lab.item("Widget", lab.unit()["id"])
+    path = f"/api/v1/items/{item['id']}/image"
+    assert lab.client.put(path, content=b"<svg></svg>").status_code == 415
+    assert lab.client.put(path, content=b"").status_code == 415
+    too_large = JPEG + bytes(256 * 1024)
+    assert lab.client.put(path, content=too_large).status_code == 413
+    assert lab.client.get(f"/api/v1/items/{item['id']}").json()["image_url"] is None
+    assert lab.client.put("/api/v1/items/999/image", content=JPEG).status_code == 404
+
+
+def test_item_image_url_in_search_and_box_contents(lab):
+    item = lab.item("Widget", lab.unit()["id"])
+    box = lab.box(lab.shelf()["id"])
+    lab.place(item["id"], box["id"], 3)
+    url = lab.client.put(f"/api/v1/items/{item['id']}/image", content=JPEG).json()["image_url"]
+
+    result = lab.search("widget")[0]
+    assert result["item"]["image_url"] == url
+    assert result["locations"][0]["item"]["image_url"] == url
+    contents = lab.client.get(f"/api/v1/boxes/{box['code']}").json()["contents"]
+    assert contents[0]["item"]["image_url"] == url
+    listed = lab.client.get("/api/v1/items").json()["items"]
+    assert listed[0]["image_url"] == url
+
+
+def test_deleting_an_item_deletes_its_image(lab):
+    item = lab.item("Widget", lab.unit()["id"])
+    path = f"/api/v1/items/{item['id']}/image"
+    lab.client.put(path, content=JPEG)
+    assert lab.client.delete(f"/api/v1/items/{item['id']}").status_code == 204
+    assert lab.client.get(path).status_code == 404
+
+
+class FakeResponse:
+    def __init__(self, data: bytes, content_type: str):
+        self.data = data
+        self.headers = Message()
+        self.headers["Content-Type"] = content_type
+
+    def read(self, size: int = -1) -> bytes:
+        return self.data if size < 0 else self.data[:size]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_fetch_image_returns_a_dragged_in_picture(lab, monkeypatch):
+    requested = []
+
+    def open_url(request):
+        requested.append(request)
+        return FakeResponse(JPEG, "image/jpeg; charset=binary")
+
+    monkeypatch.setattr(images, "open_url", open_url)
+    response = lab.client.post("/api/v1/images/fetch", json={"url": "https://shop.example/r.jpg"})
+    assert response.status_code == 200, response.text
+    assert response.content == JPEG
+    assert response.headers["content-type"] == "image/jpeg"
+    assert requested[0].full_url == "https://shop.example/r.jpg"
+
+
+def test_fetch_image_rejects_pages_svg_large_files_and_failures(lab, monkeypatch):
+    def fetch(url="https://shop.example/x"):
+        return lab.client.post("/api/v1/images/fetch", json={"url": url})
+
+    assert fetch("file:///etc/passwd").status_code == 422
+    assert fetch("javascript:alert(1)").status_code == 422
+
+    responses = {
+        "html": FakeResponse(b"<html>", "text/html"),
+        "svg": FakeResponse(b"<svg/>", "image/svg+xml"),
+        "large": FakeResponse(bytes(images.MAX_REMOTE_IMAGE_BYTES + 1), "image/png"),
+    }
+    for kind, status in (("html", 415), ("svg", 415), ("large", 413)):
+        monkeypatch.setattr(images, "open_url", lambda request, kind=kind: responses[kind])
+        assert fetch().status_code == status, kind
+
+    def unreachable(request):
+        raise urllib.error.URLError("Name or service not known")
+
+    monkeypatch.setattr(images, "open_url", unreachable)
+    failed = fetch()
+    assert failed.status_code == 502
+    assert "Name or service not known" in failed.json()["detail"]
+
+
+def test_fetch_image_refuses_redirects_away_from_the_web():
+    handler = images._WebOnlyRedirects()
+    request = urllib.request.Request("https://shop.example/x")
+    with pytest.raises(HTTPException) as raised:
+        handler.redirect_request(request, None, 302, "Found", Message(), "file:///etc/passwd")
+    assert raised.value.status_code == 422
