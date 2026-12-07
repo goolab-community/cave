@@ -18,7 +18,7 @@ Schema changes go through Alembic migrations: change `backend/app/models.py`, au
 
 Use the terminology in `README.md` and `GLOSSARY.md`:
 
-- **Item**: catalogue identity, category, aliases, optional free-text description, specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
+- **Item**: catalogue identity, category, aliases, optional free-text description (not searched), specifications, optional manufacturer part number, Datasheet Link, up to three Marketplace Links, and stock unit. Links are stored on the Item, not on Boxes or Compartments, and must be `http(s)` URLs.
 - **Room, Rack, Shelf**: physical hierarchy; a Rack owns its Room coordinates (Milestone 3).
 - **Category**: a maintained tree, at most three levels deep; an Item has at most one, at any level.
 - **Box**: permanent Box ID and URL, label description, Mixed Box flag, optional Compartments, current Shelf, and `removed_at` when it is a Removed Box.
@@ -56,7 +56,8 @@ Keep new screens consistent with the shared pieces in `frontend/src/components.t
 - Row actions (rename, remove) are `IconButton`s on the right of the row, with the label as tooltip and accessible name. When an action is not allowed, keep it visible with `unavailable` and a tooltip saying why, rather than hiding it.
 - Mark Room, Rack, and Shelf names with `LevelIcon`, and show a Box's location with `LocationTrail`; its steps link to `/locations?focus=<level>-<id>`. Pass `linked={false}` inside another link, because links cannot nest.
 - Confirm destructive actions inline next to the record (warning notice plus buttons), listing what is affected, rather than only a browser dialog.
-- Offer "+ New …" inside the relevant dropdown instead of a separate add field.
+- Offer "+ New …" inside the relevant dropdown instead of a separate add field. For an add form that opens on demand (such as a subcategory under a tree row), pass `onCancel` to `AddByName`: it takes focus and closes on Cancel or Escape.
+- Show a Category by its full path with `categoryLabel` (`Passives › Resistors › SMD`), and offer parent choices with `categoryParentChoices` so a move never lands inside itself or past the depth limit.
 - Tooltips come from any element's `data-tooltip`. Buttons have hover, press, and focus feedback that respects reduced motion.
 
 ## Validation
