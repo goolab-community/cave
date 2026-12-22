@@ -2,7 +2,7 @@
 
 ## Project status
 
-- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; one small Item Image per Item; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails; placing a new Item in several Boxes (each with its own quantity) as it is created.
+- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; one small Item Image per Item; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails; placing a new Item in several Boxes (each with its own quantity) as it is created; filling the New Item form from an LCSC product page, with optional AI matching (Claude API) to existing Categories, stock units, and specification names.
 - **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, receive/use from the Box page, and Box removal/restore exist; printable QR labels and a persistent lab hostname do not.
 - **Milestone 3 (room plan)**: not started. `Rack` and `Room` have no coordinates, origin, or axes yet.
 
@@ -49,7 +49,9 @@ Preserve these invariants:
 - Align work with the three milestone acceptance tests in `README.md`.
 - For variant search, distinguish value, tolerance, package, manufacturer part number, and other relevant specifications. Search rules live in `backend/app/search.py`; add a case to `backend/tests/test_search.py` for every new value, package, or text rule.
 - Add a persistent, lab-reachable hostname before any production QR labels are printed.
-- The app has no authentication and `POST /images/fetch` downloads any http(s) address for the caller, so serve it only on the trusted lab network.
+- The app has no authentication and `POST /images/fetch` downloads any http(s) address for the caller, so serve it only on the trusted lab network. `POST /product-pages/draft` also spends the AI budget for any caller.
+- Add a marketplace as one module in `backend/app/parsers/` with a `Site` (name, hosts, `fetchable`, `parse`) listed in `SITES`, plus a trimmed real page in `backend/tests/fixtures/product_pages/` and tests. Never work around a site's bot protection; mark such sites `fetchable=False`.
+- Keep AI matching cheap and bounded: one structured-output request per fill, low effort, the catalogue context capped (`MAX_SPEC_NAMES`, `MAX_EXAMPLE_ITEMS`, `MAX_PAGE_ATTRIBUTES`), and every call recorded before the limits are checked again. Add a price to `PRICES_PER_MTOK` when allowing another model. The API key lives only in `.env` (`ANTHROPIC_API_KEY`), read by the SDK from the environment; never send it to the browser, store it, or log it.
 - Keep the desktop and phone workflows usable against the same API and database.
 - Record significant domain terms in `GLOSSARY.md` only when they are stable enough to need canonical definitions.
 - Use `docs/adr/` only for significant, hard-to-reverse architectural decisions with real trade-offs.
@@ -64,6 +66,7 @@ Keep new screens consistent with the shared pieces in `frontend/src/components.t
 - Offer "+ New …" inside the relevant dropdown instead of a separate add field. For an add form that opens on demand (such as a subcategory under a tree row), pass `onCancel` to `AddByName`: it takes focus and closes on Cancel or Escape.
 - Offer Box choices with `BoxOptions` (active Boxes grouped by Shelf); pass `isTaken` to disable Boxes already used elsewhere in the same form.
 - Show a Category by its full path with `categoryLabel` (`Passives › Resistors › SMD`), and offer parent choices with `categoryParentChoices` so a move never lands inside itself or past the depth limit.
+- "Fill from a product page" (`frontend/src/pages/ProductFill.tsx`) appears only on the New Item form. It replaces the fields with the draft, keeps the user's Category and stock unit when the draft has none, adds the marketplace link to the first free row (`mergeLinks`), and always says whether AI was used and why not.
 - Show an Item's picture with `ItemThumb` (pass its `image_url`); without one it renders a same-size placeholder so rows stay aligned. It is decorative (`alt=""`) next to the Item name; pass `alt` where it stands alone. Pictures are added, replaced, dropped, or removed only on the Item page.
 - Tooltips come from any element's `data-tooltip`. Buttons have hover, press, and focus feedback that respects reduced motion.
 

@@ -12,7 +12,8 @@ Beyond Milestone 1, the app can also:
 - nest Categories up to three levels deep (for example Passives › Resistors › SMD) and add, move, and rename them on the Catalogue page; Items show their full Category path, filtering by a Category includes its subcategories, and search matches every level;
 - rename and remove Compartments, remove Categories (their Items become Uncategorised and their subcategories move up a level, after a warning that lists both), and remove and restore Boxes;
 - mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page;
-- place a new Item in several Boxes (and Compartments) while creating it, each with its own quantity, so stock already split over boxes is entered in one step.
+- place a new Item in several Boxes (and Compartments) while creating it, each with its own quantity, so stock already split over boxes is entered in one step;
+- fill the New Item form from an LCSC product link: the server reads the page (part number, manufacturer, datasheet, marketplace link, specifications) and, with a Claude API key, matches it to this catalogue's Categories, stock units, and specification names. Nothing is saved until you check the form and create the Item. AI use stops after 100 requests a day or $1.00 a month (both adjustable); without a key the form is filled under LCSC's own field names.
 
 ## Running it
 
@@ -27,6 +28,7 @@ docker ps   # should work without sudo
 make install   # build the API and web images
 make migrate   # create or upgrade the database at ./data/cave.db
 make seed      # optional: load sample data for the Milestone 1 acceptance test
+cp .env.example .env   # optional: add a Claude API key for AI matching (see below)
 make run       # start the API and web UI; Ctrl+C to stop
 ```
 
@@ -36,9 +38,13 @@ Then open:
 - From a phone on the same network: `http://<this-computer's-IP-or-hostname>:5173`. The web server listens on all interfaces and accepts any hostname. If a firewall such as ufw is active, allow port 5173 from the local network.
 - API docs: http://localhost:8000/docs
 
+After pulling new code, run `make install` and `make migrate` again (take a `make backup` first).
+
+AI matching on the New Item form needs a Claude API key from https://platform.claude.com. Put it in `.env` as `ANTHROPIC_API_KEY=…` (git ignores `.env`; keep it readable only by you with `chmod 600 .env`), then restart the API with `docker compose up -d api`. Each fill sends the product's details and your Category, stock unit, and specification names to the Claude API. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#ai-matching-fill-from-a-product-page) for limits and costs.
+
 To run it in the background instead, use `docker compose up -d`, and stop it with `make down`. The inventory data, including Item pictures, lives in `./data/cave.db` on the host, so it survives container restarts. Use `make backup` to copy it safely.
 
-The app has no login, and to accept a picture dragged in from another site the server downloads that address itself. Run it only on a trusted lab network, not on the public internet.
+The app has no login, and to accept a picture dragged in from another site the server downloads that address itself. Anyone who can reach it can also spend the AI budget. Run it only on a trusted lab network, not on the public internet.
 
 Run the checks with `make test` and `make lint`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for all commands, database migrations, and running without Docker.
 
@@ -86,6 +92,7 @@ React with TypeScript (Vite) and FastAPI run together under Docker Compose, with
 | Record            | What it owns                                                                                        |
 | ----------------- | --------------------------------------------------------------------------------------------------- |
 | Item              | Catalogue identity, category, searchable name and aliases, description, technical specifications, stock unit, datasheet link, up to three marketplace links, and an optional picture |
+| AI request        | One call to the AI model for a New Item draft: tokens and cost, counted against the daily limit and monthly budget |
 | Room, rack, shelf | Physical hierarchy. Each rack owns its room coordinates. Each shelf belongs to a rack.                                                               |
 | Box               | Permanent ID used in its URL and QR code, editable label description, compartments, and current shelf                                               |
 | Stock entry       | Item, box, optional compartment, and quantity expressed in the item's stock unit                                                                     |

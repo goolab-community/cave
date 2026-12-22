@@ -79,6 +79,19 @@ Before implementation tooling is added, document standard commands for:
 
 Prefer repository package scripts or VS Code tasks once a package manifest exists.
 
+### Catalogue entry from marketplace pages (beyond Milestone 1)
+
+Entering many parts by copying fields from a shop page is slow. The New Item form can be filled from a product link in two steps:
+
+1. **Parse** (done): one parser per marketplace turns a product page into a clean table in the site's own terms. LCSC is supported; DigiKey is deferred because its pages sit behind a Cloudflare challenge (options: saved-page upload, which the library already supports, or DigiKey's official product API).
+2. **Match** (done): Claude Haiku 5.5 matches the table to this catalogue (existing Category, stock unit, and specification names; name and aliases in the catalogue's style) with a structured output. The user reviews the draft before creating the Item. Spending is capped at 100 requests a day and $1.00 a month by default.
+
+Possible next steps:
+
+- Remember accepted field-name matches per marketplace, so repeat fields need no AI request.
+- Offer the marketplace picture as the new Item's Item Image after creation.
+- Add further marketplaces (Mouser, AliExpress, DigiKey) as parsers.
+
 ## Milestone 2 — Put the Catalogue on the Boxes
 
 - Generate monochrome printable Box labels with permanent Box IDs, descriptions, and QR codes.
