@@ -171,6 +171,17 @@ export interface ItemInput {
   specifications: Specification[];
 }
 
+/** One Box (optionally a Compartment) a new Item is placed in when it is created. */
+export interface PlacementInput {
+  box_id: number;
+  compartment_id: number | null;
+  quantity: Quantity;
+}
+
+export interface ItemCreateInput extends ItemInput {
+  placements: PlacementInput[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

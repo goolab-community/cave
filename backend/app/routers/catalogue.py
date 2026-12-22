@@ -23,6 +23,7 @@ from ..schemas import (
     CategoryOut,
     CategoryUpdate,
     CategoryUsage,
+    ItemCreateIn,
     ItemDetail,
     ItemIn,
     ItemOut,
@@ -40,6 +41,7 @@ from ..services import (
     item_query,
     item_totals,
     not_found,
+    place_item,
 )
 
 router = APIRouter()
@@ -233,10 +235,17 @@ def list_items(
 
 
 @router.post("/items", response_model=ItemOut, status_code=201)
-def create_item(payload: ItemIn, db: Session = Depends(get_db)):
+def create_item(payload: ItemCreateIn, db: Session = Depends(get_db)):
+    """Create an Item, and place it in any number of Boxes in the same transaction."""
+    locations = [(p.box_id, p.compartment_id) for p in payload.placements]
+    if len(locations) != len(set(locations)):
+        raise invalid("Each Box or Compartment can be listed only once")
     item = Item(archived=False)
     db.add(item)
     _apply_item(db, item, payload)
+    db.flush()
+    for placement in payload.placements:
+        place_item(db, item, placement.box_id, placement.compartment_id, placement.quantity)
     db.commit()
     return _item_out(db, _load_item(db, item.id))
 

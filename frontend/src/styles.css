@@ -502,6 +502,18 @@ label.checkbox,
   justify-self: end;
 }
 
+/* Boxes for a new Item: Box, Compartment, quantity, remove */
+.placement-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.placement-row select:first-child {
+  grid-column: 1 / -1;
+}
+
 .editable {
   display: inline-flex;
   align-items: center;
@@ -819,6 +831,14 @@ label.checkbox,
   }
 
   .spec-row button {
+    grid-column: auto;
+  }
+
+  .placement-row {
+    grid-template-columns: 2fr 1fr 1fr auto;
+  }
+
+  .placement-row select:first-child {
     grid-column: auto;
   }
 }

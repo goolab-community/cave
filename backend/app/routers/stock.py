@@ -1,21 +1,18 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Box, Item, StockAdjustment, StockEntry
+from ..models import Item, StockAdjustment, StockEntry
 from ..schemas import AdjustmentIn, AdjustmentOut, StockEntryIn, StockEntryOut
 from ..services import (
     adjust_stock,
-    conflict,
     entry_out,
     entry_query,
-    get_compartment,
     invalid,
     not_found,
+    place_item,
     require_active_box,
-    validate_quantity,
 )
 
 router = APIRouter()
@@ -35,36 +32,9 @@ def create_stock_entry(payload: StockEntryIn, db: Session = Depends(get_db)):
     item = db.get(Item, payload.item_id)
     if not item:
         raise invalid("Item does not exist")
-    if item.archived:
-        raise conflict("Archived Items cannot receive new placements")
-    box = db.get(Box, payload.box_id)
-    if not box:
-        raise invalid("Box does not exist")
-    require_active_box(box)
-    compartment = get_compartment(db, box, payload.compartment_id)
-    quantity = validate_quantity(payload.quantity, item.stock_unit)
-
-    entry = StockEntry(
-        item_id=item.id,
-        box_id=box.id,
-        compartment_id=compartment.id if compartment else None,
-        quantity=quantity,
+    entry = place_item(
+        db, item, payload.box_id, payload.compartment_id, payload.quantity, payload.note
     )
-    db.add(entry)
-    try:
-        db.flush()
-    except IntegrityError as error:
-        db.rollback()
-        raise conflict("This Item already has a placement at that location") from error
-    if quantity:
-        db.add(
-            StockAdjustment(
-                stock_entry_id=entry.id,
-                amount=quantity,
-                resulting_quantity=quantity,
-                note=payload.note or "Initial stock",
-            )
-        )
     db.commit()
     return entry_out(_load_entry(db, entry.id))
 

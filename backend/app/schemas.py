@@ -10,6 +10,7 @@ OptionalText = Annotated[str, StringConstraints(strip_whitespace=True, max_lengt
 Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 
 MAX_MARKETPLACE_LINKS = 3
+MAX_INITIAL_PLACEMENTS = 20
 
 
 def _require_http_url(value: str) -> str:
@@ -113,6 +114,20 @@ class ItemIn(Schema):
     stock_unit_id: int
     aliases: list[Name] = Field(default_factory=list)
     specifications: list[SpecificationIn] = Field(default_factory=list)
+
+
+class PlacementIn(Schema):
+    """One Box (optionally a Compartment) to place a new Item in, with its quantity."""
+
+    box_id: int
+    compartment_id: int | None = None
+    quantity: Decimal = Decimal(0)
+
+
+class ItemCreateIn(ItemIn):
+    """A new Item, optionally placed in one or more Boxes in the same request."""
+
+    placements: list[PlacementIn] = Field(default_factory=list, max_length=MAX_INITIAL_PLACEMENTS)
 
 
 class RemoteImageIn(Schema):

@@ -137,6 +137,41 @@ export function boxesFromTree(tree: RoomTree[] | undefined) {
   return boxes;
 }
 
+/**
+ * Every active Box as `<option>`s grouped by Shelf, for a Box `<select>`.
+ * `isTaken` disables a Box the Item already fills completely.
+ */
+export function BoxOptions({
+  tree,
+  isTaken,
+}: {
+  tree: RoomTree[] | undefined;
+  isTaken?: (box: Box) => boolean;
+}) {
+  return (
+    <>
+      {tree?.map((room) =>
+        room.racks.flatMap((rack) =>
+          rack.shelves.map((shelf) => (
+            <optgroup key={shelf.id} label={`${room.name} › ${rack.name} › ${shelf.name}`}>
+              {shelf.boxes.map((b) => {
+                const taken = isTaken?.(b) ?? false;
+                return (
+                  <option key={b.id} value={b.id} disabled={taken}>
+                    {b.code}
+                    {b.description ? ` — ${b.description}` : ""}
+                    {taken ? " (already listed)" : ""}
+                  </option>
+                );
+              })}
+            </optgroup>
+          )),
+        ),
+      )}
+    </>
+  );
+}
+
 /** Place an Item in an existing Box (and optional Compartment). */
 export function AssignStock({ item, onAssigned }: { item: ItemDetail; onAssigned: () => void }) {
   const tree = useApi<RoomTree[]>("/locations");
@@ -195,20 +230,7 @@ export function AssignStock({ item, onAssigned }: { item: ItemDetail; onAssigned
               }}
             >
               <option value="">Select a Box…</option>
-              {tree.data?.map((room) =>
-                room.racks.flatMap((rack) =>
-                  rack.shelves.map((shelf) => (
-                    <optgroup key={shelf.id} label={`${room.name} › ${rack.name} › ${shelf.name}`}>
-                      {shelf.boxes.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.code}
-                          {b.description ? ` — ${b.description}` : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )),
-                ),
-              )}
+              <BoxOptions tree={tree.data} />
             </select>
           </label>
           {box && box.compartments.length > 0 && (

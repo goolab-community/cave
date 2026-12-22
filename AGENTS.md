@@ -2,7 +2,7 @@
 
 ## Project status
 
-- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; one small Item Image per Item; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails.
+- **Milestone 1 (catalogue one shelf)**: implemented and awaiting lab acceptance. FastAPI + SQLAlchemy + Alembic on SQLite in `backend/`, React + TypeScript (Vite) in `frontend/`, one versioned API at `/api/v1`. Since then: Item datasheet and marketplace links; one small Item Image per Item; a Category tree of up to three levels; Category, Compartment, and Box removal; level icons and clickable location trails; placing a new Item in several Boxes (each with its own quantity) as it is created.
 - **Milestone 2 (labels on boxes)**: groundwork only. The stable Box page (`/boxes/<Box ID>`), box moves, receive/use from the Box page, and Box removal/restore exist; printable QR labels and a persistent lab hostname do not.
 - **Milestone 3 (room plan)**: not started. `Rack` and `Room` have no coordinates, origin, or axes yet.
 

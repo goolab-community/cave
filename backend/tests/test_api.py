@@ -717,3 +717,49 @@ def test_fetch_image_refuses_redirects_away_from_the_web():
     with pytest.raises(HTTPException) as raised:
         handler.redirect_request(request, None, 302, "Found", Message(), "file:///etc/passwd")
     assert raised.value.status_code == 422
+
+
+def test_new_item_can_be_placed_in_several_boxes_at_once(lab):
+    unit = lab.unit()
+    shelf = lab.shelf()
+    first, second = lab.box(shelf["id"]), lab.box(shelf["id"])
+    tray = lab.post(f"/boxes/{second['code']}/compartments", {"name": "A"})
+    item = lab.item(
+        "Widget",
+        unit["id"],
+        placements=[
+            {"box_id": first["id"], "quantity": "40"},
+            {"box_id": second["id"], "compartment_id": tray["id"], "quantity": "60"},
+            {"box_id": second["id"], "quantity": "0"},
+        ],
+    )
+    assert item["total_quantity"] == "100"
+    assert item["placement_count"] == 3
+
+    detail = lab.client.get(f"/api/v1/items/{item['id']}").json()
+    assert [(p["box"]["code"], p["quantity"]) for p in detail["placements"]] == [
+        (first["code"], "40"),
+        (second["code"], "60"),
+        (second["code"], "0"),
+    ]
+    history = lab.client.get(
+        f"/api/v1/stock-entries/{detail['placements'][0]['id']}/adjustments"
+    ).json()
+    assert [(a["amount"], a["note"]) for a in history] == [("40", "Initial stock")]
+
+
+def test_new_item_is_not_created_when_a_placement_is_rejected(lab):
+    unit = lab.unit()
+    shelf = lab.shelf()
+    box, removed = lab.box(shelf["id"]), lab.box(shelf["id"])
+    lab.post(f"/boxes/{removed['code']}/remove", {}, status=200)
+    good = {"box_id": box["id"], "quantity": "5"}
+
+    lab.item("Twice", unit["id"], status=422, placements=[good, {**good, "quantity": "1"}])
+    lab.item("Gone", unit["id"], status=409, placements=[good, {"box_id": removed["id"]}])
+    lab.item("Half", unit["id"], status=422, placements=[{**good, "quantity": "1.5"}])
+    lab.item("Nowhere", unit["id"], status=422, placements=[{"box_id": 999999}])
+
+    page = lab.client.get("/api/v1/items").json()
+    assert page["total"] == 0
+    assert lab.client.get(f"/api/v1/boxes/{box['code']}").json()["contents"] == []

@@ -4,20 +4,42 @@ import {
   api,
   type Category,
   type Item,
+  type ItemCreateInput,
   type ItemDetail,
   type ItemInput,
   MAX_MARKETPLACE_LINKS,
   type MarketplaceLink,
+  type RoomTree,
   type Specification,
   type StockUnit,
   useApi,
 } from "../api";
-import { Status, useAction } from "../components";
-import { categoryLabel, categoryParentChoices, isWebUrl, linkHost } from "../format";
-import { navigate } from "../router";
+import { BoxOptions, boxesFromTree, IconButton, Status, useAction } from "../components";
+import {
+  categoryLabel,
+  categoryParentChoices,
+  isWebUrl,
+  linkHost,
+  quantityError,
+  quantityInputProps,
+} from "../format";
+import { Link, navigate } from "../router";
 
 const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
 const NEW_CATEGORY = "new";
+
+/** A Box row in the New Item form; rows left without a Box are ignored. */
+interface PlacementDraft {
+  key: number;
+  boxId: string;
+  compartmentId: string;
+  quantity: string;
+}
+
+let nextDraftKey = 0;
+function emptyPlacement(): PlacementDraft {
+  return { key: nextDraftKey++, boxId: "", compartmentId: "", quantity: "" };
+}
 
 export function ItemFormPage({ id }: { id?: string }) {
   const existing = useApi<ItemDetail>(id ? `/items/${id}` : null);
@@ -76,6 +98,7 @@ function ItemForm({
       (_, i) => item?.marketplace_links[i] ?? { name: "", url: "" },
     ),
   );
+  const [placements, setPlacements] = useState<PlacementDraft[]>(() => [emptyPlacement()]);
   const [newCategory, setNewCategory] = useState<string | null>(null);
   const [newCategoryParent, setNewCategoryParent] = useState("");
   const parentChoices = categoryParentChoices(categories);
@@ -110,9 +133,23 @@ function ItemForm({
     return null;
   }
 
+  function placementError(unit: StockUnit | undefined): string | null {
+    for (const [i, row] of placements.entries()) {
+      const label = placements.length > 1 ? `Box ${i + 1}` : "Box";
+      if (!row.boxId) {
+        if (row.quantity.trim() && Number(row.quantity) !== 0) return `Choose a Box for ${label}`;
+        continue;
+      }
+      const problem = unit && quantityError(row.quantity.trim() || "0", unit);
+      if (problem) return `${label}: ${problem}`;
+    }
+    return null;
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    const error = linkError();
+    const unit = units.find((u) => String(u.id) === unitId);
+    const error = linkError() ?? (item ? null : placementError(unit));
     if (error) {
       action.setError(error);
       return;
@@ -138,10 +175,20 @@ function ItemForm({
         .map((spec) => ({ name: spec.name.trim(), value: spec.value.trim() }))
         .filter((spec) => spec.name && spec.value),
     };
+    const create: ItemCreateInput = {
+      ...payload,
+      placements: placements
+        .filter((row) => row.boxId)
+        .map((row) => ({
+          box_id: Number(row.boxId),
+          compartment_id: row.compartmentId ? Number(row.compartmentId) : null,
+          quantity: row.quantity.trim() || "0",
+        })),
+    };
     void action.run(async () => {
       const saved = item
         ? await api.put<Item>(`/items/${item.id}`, payload)
-        : await api.post<Item>("/items", payload);
+        : await api.post<Item>("/items", create);
       navigate(`/items/${saved.id}`, { replace: true });
     });
   }
@@ -382,6 +429,14 @@ function ItemForm({
         ))}
       </section>
 
+      {!item && (
+        <PlacementRows
+          rows={placements}
+          unit={units.find((u) => String(u.id) === unitId)}
+          onChange={setPlacements}
+        />
+      )}
+
       <section className="card form">
         <label>
           Aliases <span className="muted">(one per line)</span>
@@ -482,5 +537,137 @@ function NewUnit({ onAdded }: { onAdded: (unit: StockUnit) => void }) {
         </button>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * The Boxes a new Item goes into, each with its own quantity: one kind of part
+ * is often split over two or three Boxes. Saved together with the Item.
+ */
+function PlacementRows({
+  rows,
+  unit,
+  onChange,
+}: {
+  rows: PlacementDraft[];
+  unit: StockUnit | undefined;
+  onChange: (rows: PlacementDraft[]) => void;
+}) {
+  const tree = useApi<RoomTree[]>("/locations");
+  const boxes = boxesFromTree(tree.data);
+
+  function update(key: number, patch: Partial<PlacementDraft>) {
+    onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  /** Locations ("box:compartment") chosen in the other rows. */
+  function takenBy(others: PlacementDraft[]) {
+    return new Set(others.filter((r) => r.boxId).map((r) => `${r.boxId}:${r.compartmentId}`));
+  }
+
+  return (
+    <section className="card form">
+      <h2>Boxes</h2>
+      <p className="muted small">
+        Where this Item is stored. Add a row for each Box when it is split over several, each with
+        its own quantity. You can also add Boxes later on the Item page.
+      </p>
+      <Status loading={tree.loading} error={tree.error}>
+        {boxes.length === 0 ? (
+          <p className="muted">
+            No Boxes yet. Create one under <Link to="/locations">Locations</Link>.
+          </p>
+        ) : (
+          <>
+            {rows.map((row, index) => {
+              const taken = takenBy(rows.filter((r) => r.key !== row.key));
+              const box = boxes.find((b) => String(b.id) === row.boxId);
+              const slots = ["", ...(box?.compartments.map((c) => String(c.id)) ?? [])];
+              const n = rows.length > 1 ? ` ${index + 1}` : "";
+              return (
+                <div className="placement-row" key={row.key}>
+                  <select
+                    aria-label={`Box${n}`}
+                    value={row.boxId}
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      const next = boxes.find((b) => String(b.id) === id);
+                      const free = ["", ...(next?.compartments.map((c) => String(c.id)) ?? [])];
+                      update(row.key, {
+                        boxId: id,
+                        compartmentId: free.find((c) => !taken.has(`${id}:${c}`)) ?? "",
+                      });
+                    }}
+                  >
+                    <option value="">Select a Box…</option>
+                    <BoxOptions
+                      tree={tree.data}
+                      isTaken={(b) =>
+                        [b.compartments.map((c) => String(c.id)), ""]
+                          .flat()
+                          .every((c) => taken.has(`${b.id}:${c}`))
+                      }
+                    />
+                  </select>
+                  {box && box.compartments.length > 0 ? (
+                    <select
+                      aria-label={`Compartment${n}`}
+                      value={row.compartmentId}
+                      onChange={(event) => update(row.key, { compartmentId: event.target.value })}
+                    >
+                      {slots.map((slot) => {
+                        const name = box.compartments.find((c) => String(c.id) === slot)?.name;
+                        const used = taken.has(`${box.id}:${slot}`);
+                        return (
+                          <option key={slot} value={slot} disabled={used}>
+                            {name ?? "Whole Box"}
+                            {used ? " (already listed)" : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  ) : (
+                    <span className="muted small placement-row__whole">
+                      {box ? "Whole Box" : ""}
+                    </span>
+                  )}
+                  <input
+                    type="number"
+                    min="0"
+                    aria-label={`Quantity${n}${unit ? ` in ${unit.name.toLowerCase()}` : ""}`}
+                    placeholder={unit ? `0 ${unit.code}` : "0"}
+                    value={row.quantity}
+                    onChange={(event) => update(row.key, { quantity: event.target.value })}
+                    {...(unit ? quantityInputProps(unit) : {})}
+                  />
+                  <IconButton
+                    icon="trash"
+                    tone="danger"
+                    label={`Remove Box${n} row`}
+                    unavailable={rows.length === 1 && !row.boxId && !row.quantity}
+                    onClick={() =>
+                      onChange(
+                        rows.length === 1
+                          ? [emptyPlacement()]
+                          : rows.filter((r) => r.key !== row.key),
+                      )
+                    }
+                  />
+                </div>
+              );
+            })}
+            <div>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onChange([...rows, emptyPlacement()])}
+              >
+                + Add another Box
+              </button>
+            </div>
+          </>
+        )}
+      </Status>
+    </section>
   );
 }

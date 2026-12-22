@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, type_coerce, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from .db import QUANTITY_DECIMAL_PLACES, Quantity, canonical_decimal
@@ -94,6 +95,48 @@ def adjust_stock(db: Session, entry: StockEntry, amount: Decimal, note: str) -> 
     db.commit()
     db.refresh(entry)
     return adjustment
+
+
+def place_item(
+    db: Session,
+    item: Item,
+    box_id: int,
+    compartment_id: int | None,
+    quantity: Decimal,
+    note: str = "",
+) -> StockEntry:
+    """Create a Stock Entry and record any initial quantity, without committing."""
+    if item.archived:
+        raise conflict("Archived Items cannot receive new placements")
+    box = db.get(Box, box_id)
+    if not box:
+        raise invalid("Box does not exist")
+    require_active_box(box)
+    compartment = get_compartment(db, box, compartment_id)
+    quantity = validate_quantity(quantity, db.get(StockUnit, item.stock_unit_id))
+
+    entry = StockEntry(
+        item_id=item.id,
+        box_id=box.id,
+        compartment_id=compartment.id if compartment else None,
+        quantity=quantity,
+    )
+    db.add(entry)
+    try:
+        db.flush()
+    except IntegrityError as error:
+        db.rollback()
+        raise conflict("This Item already has a placement at that location") from error
+    if quantity:
+        db.add(
+            StockAdjustment(
+                stock_entry_id=entry.id,
+                amount=quantity,
+                resulting_quantity=quantity,
+                note=note or "Initial stock",
+            )
+        )
+    return entry
 
 
 def item_totals(db: Session, item_ids: Iterable[int]) -> dict[int, tuple[Decimal, int]]:
