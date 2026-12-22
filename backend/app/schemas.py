@@ -321,3 +321,85 @@ class SearchResult(Schema):
     item: ItemOut
     available: bool
     locations: list[StockEntryOut]
+
+
+# Marketplace product pages
+
+# A saved product page; LCSC's full pages are about 0.5 MB.
+MAX_PRODUCT_PAGE_CHARS = 5 * 1024 * 1024
+
+
+class ProductPageIn(Schema):
+    """A marketplace product page: its address, and its HTML if the site blocks downloads."""
+
+    url: WebUrl
+    html: str | None = Field(None, min_length=1, max_length=MAX_PRODUCT_PAGE_CHARS)
+
+
+class ProductAttributeOut(Schema):
+    name: str
+    value: str
+
+
+class ParsedProductOut(Schema):
+    """A product page in the site's own terms, not yet matched to Item fields."""
+
+    site: str
+    url: str
+    supplier_part_number: str | None
+    manufacturer: str | None
+    manufacturer_part_number: str | None
+    title: str | None
+    description: str | None
+    category_path: list[str]
+    unit: str | None
+    datasheet_url: str | None
+    image_url: str | None
+    attributes: list[ProductAttributeOut]
+
+
+class ProductSiteOut(Schema):
+    name: str
+    hosts: list[str]
+    # False: the site blocks automated downloads, so its page must be uploaded as HTML.
+    fetchable: bool
+
+
+class ItemDraftOut(Schema):
+    """A New Item form filled in from a product page; nothing is saved yet."""
+
+    name: str
+    manufacturer_part_number: str | None
+    description: str | None
+    category_id: int | None
+    stock_unit_id: int | None
+    aliases: list[str]
+    specifications: list[SpecificationIn]
+    datasheet_url: str | None
+    marketplace_links: list[MarketplaceLinkOut]
+    image_url: str | None
+
+
+class AiUsageOut(Schema):
+    """AI matching limits and use so far (days and months in UTC)."""
+
+    configured: bool
+    model: str
+    today_requests: int
+    daily_limit: int
+    month_cost: Decimal  # US dollars
+    monthly_budget: Decimal
+
+
+class AiResultOut(Schema):
+    used: bool
+    # Why AI was not used; shown next to the filled form.
+    message: str | None
+    warnings: list[str]
+
+
+class ProductDraftOut(Schema):
+    product: ParsedProductOut
+    draft: ItemDraftOut
+    ai: AiResultOut
+    usage: AiUsageOut

@@ -182,6 +182,60 @@ export interface ItemCreateInput extends ItemInput {
   placements: PlacementInput[];
 }
 
+/** A marketplace product page in the site's own terms (`POST /product-pages/parse`). */
+export interface ParsedProduct {
+  site: string;
+  url: string;
+  supplier_part_number: string | null;
+  manufacturer: string | null;
+  manufacturer_part_number: string | null;
+  title: string | null;
+  description: string | null;
+  category_path: string[];
+  unit: string | null;
+  datasheet_url: string | null;
+  image_url: string | null;
+  attributes: Specification[];
+}
+
+/** A New Item form filled in from a product page; nothing is saved until Create. */
+export interface ItemDraft {
+  name: string;
+  manufacturer_part_number: string | null;
+  description: string | null;
+  category_id: number | null;
+  stock_unit_id: number | null;
+  aliases: string[];
+  specifications: Specification[];
+  datasheet_url: string | null;
+  marketplace_links: MarketplaceLink[];
+  image_url: string | null;
+}
+
+/** AI matching limits and use so far; days and months are UTC. Costs are US dollars. */
+export interface AiUsage {
+  configured: boolean;
+  model: string;
+  today_requests: number;
+  daily_limit: number;
+  month_cost: string;
+  monthly_budget: string;
+}
+
+export interface ProductDraft {
+  product: ParsedProduct;
+  draft: ItemDraft;
+  /** `message` says why AI was not used (the draft then uses the page's own names). */
+  ai: { used: boolean; message: string | null; warnings: string[] };
+  usage: AiUsage;
+}
+
+export interface ProductSite {
+  name: string;
+  hosts: string[];
+  fetchable: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

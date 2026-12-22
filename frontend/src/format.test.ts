@@ -5,9 +5,11 @@ import {
   boxLabel,
   categoryLabel,
   categoryParentChoices,
+  formatDollars,
   hasStock,
   isWebUrl,
   linkHost,
+  mergeLinks,
   quantityError,
   specSummary,
 } from "./format";
@@ -113,5 +115,33 @@ describe("category tree", () => {
     expect(ids(categoryParentChoices(all, smd))).toEqual([1, 2, 4]);
     expect(ids(categoryParentChoices(all, resistors))).toEqual([1, 4]);
     expect(ids(categoryParentChoices(all, passives))).toEqual([]);
+  });
+});
+
+describe("marketplace links from a product page", () => {
+  const empty = { name: "", url: "" };
+  const lcsc = { name: "LCSC", url: "https://www.lcsc.com/product-detail/C25804.html" };
+  const mouser = { name: "Mouser", url: "https://www.mouser.com/x" };
+
+  it("fills the first empty row", () => {
+    expect(mergeLinks([mouser, empty, empty], [lcsc])).toEqual([mouser, lcsc, empty]);
+  });
+
+  it("updates a row that already has the same link", () => {
+    const unnamed = { name: "", url: lcsc.url };
+    expect(mergeLinks([unnamed, empty, empty], [lcsc])).toEqual([lcsc, empty, empty]);
+  });
+
+  it("drops links when every row is used", () => {
+    expect(mergeLinks([mouser, mouser, mouser], [lcsc])).toEqual([mouser, mouser, mouser]);
+  });
+});
+
+describe("dollar amounts", () => {
+  it("shows cents, and more digits below one cent", () => {
+    expect(formatDollars("1.00")).toBe("$1.00");
+    expect(formatDollars("0.25")).toBe("$0.25");
+    expect(formatDollars("0.00123")).toBe("$0.0012");
+    expect(formatDollars("0")).toBe("$0.00");
   });
 });

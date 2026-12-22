@@ -232,3 +232,22 @@ class StockAdjustment(Base):
     resulting_quantity: Mapped[Decimal] = mapped_column(Quantity)
     note: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AiRequest(Base):
+    """One call to the AI model, kept to enforce the daily limit and monthly budget.
+
+    Cost is in micro-dollars (millionths of a US dollar), computed from the
+    token counts the API reported and the model's price.
+    """
+
+    __tablename__ = "ai_requests"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
+    purpose: Mapped[str] = mapped_column(String(40))
+    model: Mapped[str] = mapped_column(String(80))
+    input_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    cost_microdollars: Mapped[int]

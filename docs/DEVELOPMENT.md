@@ -59,6 +59,16 @@ docker compose run --rm api alembic check   # models and migrations agree
 
 Migrations use Alembic batch mode so SQLite tables can be altered. Quantities are stored as integer micro-units (`backend.app.db.Quantity`), which keeps sums and the atomic stock-adjustment update exact.
 
+## AI matching (Fill from a product page)
+
+The New Item form can fill itself from an LCSC product link. Without a key, it copies the page's facts under LCSC's own field names. With a Claude API key, Claude Haiku 5.5 matches them to this catalogue: an existing Category and stock unit, the specification names already in use, and a name and aliases in the catalogue's style.
+
+1. Create an API key at https://platform.claude.com (Settings > API keys).
+2. Copy `.env.example` to `.env` (git ignores it) and set `ANTHROPIC_API_KEY`.
+3. Restart the API: `docker compose up -d api`.
+
+Each fill is one request of about 2,000 input and 300 output tokens, roughly $0.0004 with Claude Haiku 5.5. The API stops calling the model after `AI_DAILY_LIMIT` requests a day (default 100) or once `AI_MONTHLY_BUDGET_USD` is spent in a month (default $1.00), counting in UTC; the form then fills without AI. `GET /api/v1/ai/usage` and the form show what is used. `AI_MODEL` selects another model; its cost is counted from the prices in `backend/app/matching.py`.
+
 ## Backup
 
 Copy the database only while the API is stopped so the copy is consistent:
@@ -79,6 +89,8 @@ To restore, stop the API and copy a backup over `./data/cave.db`.
 | `backend/app/categories.py`    | Category tree rules: depth limit, unique names, moves       |
 | `backend/app/services.py`      | Quantity rules, placements, atomic adjustments, Box IDs, serializers |
 | `backend/app/images.py`        | Item Image formats, size limit, URL, fetching dragged links |
+| `backend/app/parsers/`         | One parser per marketplace (LCSC): product page to clean specs table |
+| `backend/app/matching.py`      | AI matching of a parsed page to Item fields; daily and monthly limits |
 | `backend/app/routers/`         | API endpoints: catalogue, locations, stock, search          |
 | `backend/seed.py`              | Milestone 1 acceptance data                                 |
 | `frontend/src/pages/`          | Search, Catalogue, Item, Item form, Locations, Box pages    |

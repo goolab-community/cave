@@ -9,6 +9,7 @@ import {
   type ItemInput,
   MAX_MARKETPLACE_LINKS,
   type MarketplaceLink,
+  type ProductDraft,
   type RoomTree,
   type Specification,
   type StockUnit,
@@ -20,10 +21,12 @@ import {
   categoryParentChoices,
   isWebUrl,
   linkHost,
+  mergeLinks,
   quantityError,
   quantityInputProps,
 } from "../format";
 import { Link, navigate } from "../router";
+import { ProductFill } from "./ProductFill";
 
 const SUGGESTED_SPECS = ["Value", "Tolerance", "Package"];
 const NEW_CATEGORY = "new";
@@ -193,6 +196,22 @@ function ItemForm({
     });
   }
 
+  /** Replace the fields with a draft read from a product page (new Items only). */
+  function applyDraft({ draft }: ProductDraft) {
+    setName(draft.name);
+    setMpn(draft.manufacturer_part_number ?? "");
+    setDescription(draft.description ?? "");
+    // Without AI there is no choice; keep what the user picked.
+    if (draft.category_id !== null) setCategoryId(String(draft.category_id));
+    if (draft.stock_unit_id !== null) setUnitId(String(draft.stock_unit_id));
+    setAliases(draft.aliases.join("\n"));
+    if (draft.specifications.length) setSpecs(draft.specifications);
+    if (draft.datasheet_url) setDatasheet(draft.datasheet_url);
+    setLinks(mergeLinks(links, draft.marketplace_links));
+    setNewCategory(null);
+    action.setError(undefined);
+  }
+
   function addCategory() {
     void categoryAction.run(async () => {
       const created = await api.post<Category>("/categories", {
@@ -213,6 +232,8 @@ function ItemForm({
   return (
     <form className="stack" onSubmit={submit}>
       <h1>{item ? `Edit ${item.name}` : "New Item"}</h1>
+
+      {!item && <ProductFill onFill={applyDraft} />}
 
       <section className="card form">
         <label>

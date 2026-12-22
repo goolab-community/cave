@@ -1,4 +1,12 @@
-import type { BoxSummary, Category, Compartment, Quantity, Specification, StockUnit } from "./api";
+import type {
+  BoxSummary,
+  Category,
+  Compartment,
+  MarketplaceLink,
+  Quantity,
+  Specification,
+  StockUnit,
+} from "./api";
 
 export function formatQuantity(quantity: Quantity, unit: StockUnit): string {
   return `${quantity} ${unit.code}`;
@@ -60,6 +68,32 @@ export function linkHost(input: string): string {
   } catch {
     return "";
   }
+}
+
+/**
+ * Put `incoming` links into the fixed marketplace rows: a link already listed
+ * (same URL) is updated in place, others take the first empty row. Links that
+ * do not fit are dropped.
+ */
+export function mergeLinks(
+  rows: MarketplaceLink[],
+  incoming: MarketplaceLink[],
+): MarketplaceLink[] {
+  const result = rows.map((row) => ({ ...row }));
+  for (const link of incoming) {
+    const same = result.findIndex((row) => row.url.trim() === link.url);
+    const free = result.findIndex((row) => !row.url.trim() && !row.name.trim());
+    const index = same >= 0 ? same : free;
+    if (index >= 0) result[index] = { ...link };
+  }
+  return result;
+}
+
+/** A small US dollar amount: cents, or four decimals below one cent. */
+export function formatDollars(amount: string): string {
+  const value = Number(amount);
+  const digits = value > 0 && value < 0.01 ? 4 : 2;
+  return "$" + value.toFixed(digits);
 }
 
 /** How many levels the Category tree may have; the API enforces the same limit. */

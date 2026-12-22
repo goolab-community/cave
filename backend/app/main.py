@@ -3,7 +3,7 @@ import os
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routers import catalogue, locations, search, stock
+from .routers import catalogue, locations, product_pages, search, stock
 
 app = FastAPI(title="Cave Inventory", version="1")
 
@@ -21,7 +21,7 @@ def health():
     return {"status": "ok"}
 
 
-for module in (catalogue, locations, stock, search):
+for module in (catalogue, locations, stock, search, product_pages):
     api.include_router(module.router)
 
 app.include_router(api)
