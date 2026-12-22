@@ -11,7 +11,8 @@ Beyond Milestone 1, the app can also:
 - attach one small picture to each Item (taken with the phone camera, chosen from a file, or dragged onto the Item page from the desktop or another browser tab; shrunk in the browser and stored in the database), shown on the Item page, in search results and the catalogue list, and in Box contents;
 - nest Categories up to three levels deep (for example Passives › Resistors › SMD) and add, move, and rename them on the Catalogue page; Items show their full Category path, filtering by a Category includes its subcategories, and search matches every level;
 - rename and remove Compartments, remove Categories (their Items become Uncategorised and their subcategories move up a level, after a warning that lists both), and remove and restore Boxes;
-- mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page.
+- mark Room, Rack, and Shelf names with icons; each step of a Box's location links up to that place on the Locations page;
+- place a new Item in several Boxes (and Compartments) while creating it, each with its own quantity, so stock already split over boxes is entered in one step.
 
 ## Running it
 

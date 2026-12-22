@@ -31,6 +31,7 @@ Preserve these invariants:
 - Store quantity on Stock entries, not Items; catalogue totals are sums of Stock entry quantities, computed by the API.
 - Quantities are exact decimals, stored as integer micro-units (`backend.app.db.Quantity`) and sent as JSON strings. Count units accept whole numbers only.
 - Apply stock adjustments as one atomic conditional update and reject withdrawals exceeding available quantity.
+- Create Stock entries only through `services.place_item`, which checks the Item, Box, Compartment, and quantity and records the "Initial stock" Stock Adjustment. `POST /stock-entries` and `POST /items` (optional `placements`, at most `MAX_INITIAL_PLACEMENTS`) both use it; a new Item and its placements are created in one transaction, so any rejected or duplicate placement creates nothing.
 - Keep zero-quantity Stock entries: they stay searchable and linkable as Zero-Stock Placements.
 - Archive Items that have stock or adjustment history instead of deleting them.
 - Derive a Box's resolved location through Shelf and Rack; store Rack coordinates once.
@@ -59,6 +60,7 @@ Keep new screens consistent with the shared pieces in `frontend/src/components.t
 - Mark Room, Rack, and Shelf names with `LevelIcon`, and show a Box's location with `LocationTrail`; its steps link to `/locations?focus=<level>-<id>`. Pass `linked={false}` inside another link, because links cannot nest.
 - Confirm destructive actions inline next to the record (warning notice plus buttons), listing what is affected, rather than only a browser dialog.
 - Offer "+ New …" inside the relevant dropdown instead of a separate add field. For an add form that opens on demand (such as a subcategory under a tree row), pass `onCancel` to `AddByName`: it takes focus and closes on Cancel or Escape.
+- Offer Box choices with `BoxOptions` (active Boxes grouped by Shelf); pass `isTaken` to disable Boxes already used elsewhere in the same form.
 - Show a Category by its full path with `categoryLabel` (`Passives › Resistors › SMD`), and offer parent choices with `categoryParentChoices` so a move never lands inside itself or past the depth limit.
 - Show an Item's picture with `ItemThumb` (pass its `image_url`); without one it renders a same-size placeholder so rows stay aligned. It is decorative (`alt=""`) next to the Item name; pass `alt` where it stands alone. Pictures are added, replaced, dropped, or removed only on the Item page.
 - Tooltips come from any element's `data-tooltip`. Buttons have hover, press, and focus feedback that respects reduced motion.

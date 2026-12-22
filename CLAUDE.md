@@ -10,6 +10,7 @@
 - Migrations run in SQLite batch mode (copy, drop, rename). `alembic/env.py` turns foreign keys off while migrating and fails if `PRAGMA foreign_key_check` finds broken references afterwards. SQLite leaves unique and foreign-key constraints unnamed, so pass a `naming_convention` to `batch_alter_table` to drop or alter them (see `0005_add_category_parent.py`).
 - `MAX_CATEGORY_DEPTH` exists in both `backend/app/models.py` and `frontend/src/format.ts`; change them together. The API is the authority on Category tree rules; the frontend only filters choices.
 - Stock quantities are exact decimals: stored as integer micro-units (`backend.app.db.Quantity`), sent as JSON strings. Do not sum or compare them as floats in the frontend; let the API compute totals.
+- New Stock entries go through `place_item` in `backend/app/services.py` (used by `POST /stock-entries` and by `POST /items` with `placements`); do not build `StockEntry` rows directly in a router. The API rejects a duplicate Box/Compartment pair, so the New Item form only disables it as a convenience.
 - Search behaviour lives in `backend/app/search.py` and is unit-tested in `backend/tests/test_search.py`; add a test case for every new value, package, or text rule.
 - Box URLs (`/boxes/<Box ID>`) will be printed in QR codes; keep that route and the Box ID stable.
 - A project hook blocks `rm -rf`; use targeted `rm` or `rmdir` instead. Another hook asks before any tool touches a path outside the project, except the session scratchpad and this project's memory.
